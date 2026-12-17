@@ -64,6 +64,11 @@ jobs:
       - run: npm ci
       - run: ./gradlew assembleDebug
         working-directory: android
+      # The permissions a release package asks for (the store plan's C7): a
+      # library update must not add one unnoticed.
+      - run: ./gradlew :app:processReleaseManifest
+        working-directory: android
+      - run: python3 scripts/android-permissions.py "$(find android/app/build/intermediates -path '*merged_manifests/release/*' -name AndroidManifest.xml | head -n 1)"
 
   ios:
     if: github.event_name == 'push' || github.event_name == 'pull_request'

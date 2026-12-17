@@ -90,3 +90,9 @@ __pycache__/
 [Cc][Ll][Aa][Uu][Dd][Ee].local.md
 .[Cc][Ll][Aa][Uu][Dd][Ee]/
 .superpowers/
+
+# Firebase's settings for the real project are the founder's: never committed.
+# The one tracked google-services.json is the made-up placeholder for debug builds.
+google-services.json
+!/android/app/src/debug/google-services.json
+GoogleService-Info.plist

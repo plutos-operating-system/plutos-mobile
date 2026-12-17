@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">Plutos</string>
+
+    <!-- Notifications. A push names these by key (push_q_title, push_q_body), so it
+         carries no words of its own. The iPhone has the same words in
+         ios/Plutos/en.lproj/Localizable.strings; a test keeps the two the same. -->
+    <string name="push_q_title">Your computer has a question</string>
+    <string name="push_q_body">Open Plutos to answer.</string>
+    <!-- The one notification channel, as the phone's settings show it. -->
+    <string name="channel_questions">Questions</string>
+    <string name="channel_questions_description">When your computer asks you before it does something.</string>
 </resources>

@@ -78,21 +78,40 @@ describe("permissions", () => {
   it("keeps the pairing out of Android backups", () => expect(manifest).toContain('android:allowBackup="false"'));
 });
 
-describe("nothing sends data to Google or anyone else", () => {
+describe("Google libraries: Firebase Messaging only, for notifications", () => {
   // The Android QR reader used to be ML Kit, which sends Google device details
-  // and identifiers. Now it is ZXing, on the phone (modules/qr-scanner).
-  const google = /com\.google\.mlkit|com\.google\.android\.gms|com\.google\.android\.play|com\.google\.firebase|com\.google\.android\.datatransport/;
+  // and identifiers. Now it is ZXing, on the phone (modules/qr-scanner). The one
+  // Google service allowed is Firebase Messaging, to deliver notifications
+  // (founder, 17 December 2026), with exactly the libraries it brings. CI checks
+  // the release app's full list against the same file.
+  const allowed = new Set(
+    text("scripts/google-libraries-allowed.txt")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("#")),
+  );
+  const google = /com\.google\.(?:mlkit|firebase|android\.gms|android\.play|android\.datatransport):[A-Za-z0-9._-]+/g;
+  const builds = ["android/build.gradle", "android/app/build.gradle", "modules/qr-scanner/android/build.gradle"];
 
-  it("has no ML Kit, Play services, Play Core or Firebase in any Android build file", () => {
-    for (const f of ["android/build.gradle", "android/app/build.gradle", "modules/qr-scanner/android/build.gradle"]) {
-      expect(text(f)).not.toMatch(google);
+  it("names only allowed Google libraries in any Android build file", () => {
+    for (const f of builds) {
+      const named = [...text(f).matchAll(google)].map((m) => m[0]);
+      expect(named.filter((n) => !allowed.has(n))).toEqual([]);
     }
+  });
+
+  it("allows Firebase Messaging and never ML Kit, Play services vision, analytics, Crashlytics or Play Core", () => {
+    expect(allowed.has("com.google.firebase:firebase-messaging")).toBe(true);
+    const refused = /mlkit|vision|barcode|code-scanner|analytics|measurement(?!-connector)|crashlytics|com\.google\.android\.play:/;
+    expect([...allowed].filter((a) => refused.test(a))).toEqual([]);
+    // Named libraries, never a whole group.
+    expect([...allowed].every((a) => /^[\w.]+:[\w.-]+$/.test(a))).toBe(true);
   });
 
   it("reads QR codes with ZXing on Android", () => {
     const deps = JSON.parse(text("package.json")).dependencies as Record<string, string>;
     expect(deps["plutos-qr-scanner"]).toBe("file:modules/qr-scanner");
-    expect(Object.keys(deps).filter((d) => /barcode|mlkit|firebase|analytics|sentry|crashlytics/i.test(d))).toEqual([]);
+    expect(Object.keys(deps).filter((d) => /barcode|mlkit|analytics|sentry|crashlytics/i.test(d))).toEqual([]);
     expect(text("modules/qr-scanner/android/build.gradle")).toContain('implementation "com.google.zxing:core:');
   });
 

@@ -74,3 +74,19 @@ yarn-error.log
 !.yarn/sdks
 !.yarn/versions
 .cache/
+
+# Logs (e2e/ci-flows.sh writes metro.log here), local settings and test output
+*.log
+.env
+test-artifacts/
+__pycache__/
+
+# A plutos-os checkout kept inside this folder for the interop tests
+/plutos-os/
+
+# Assistant notes and local working notes stay local, never in the repository
+# (spelled in brackets so this file does not hold the name)
+[Cc][Ll][Aa][Uu][Dd][Ee].md
+[Cc][Ll][Aa][Uu][Dd][Ee].local.md
+.[Cc][Ll][Aa][Uu][Dd][Ee]/
+.superpowers/

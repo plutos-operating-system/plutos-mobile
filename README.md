@@ -99,7 +99,7 @@ The version people see is `version` in `package.json`; keep `MARKETING_VERSION` 
 
 - **Android:** `./gradlew bundleRelease -PplutosBuild=42` (from `android/`). The upload key comes from four environment variables: `PLUTOS_UPLOAD_KEY_FILE`, `PLUTOS_UPLOAD_STORE_PASSWORD`, `PLUTOS_UPLOAD_KEY_ALIAS` and `PLUTOS_UPLOAD_KEY_PASSWORD`. Without them the build is unsigned. To try a release build on an emulator, use `./gradlew assembleRelease -PplutosTestSigning`, which signs it with the debug key.
 - **iPhone:** pass `CURRENT_PROJECT_VERSION=42` to `xcodebuild`. Signing is not set up yet.
-- **Icons and launch pictures:** `scripts/icons.sh` makes them from the brand drawing (needs `rsvg-convert`).
+- **Icons and launch pictures:** `scripts/icons.sh` makes them from the brand drawing (needs `rsvg-convert`, and `PLUTOS_OS_DIR` for the brand lockup).
 
 The store drafts are in `store/`. What is left before publishing is in `docs/2026-12-17-phone-store-release-plan.md`.
 

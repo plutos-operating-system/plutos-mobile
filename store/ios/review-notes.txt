@@ -23,7 +23,7 @@ ENCRYPTION
 The app uses standard, published encryption (the Noise protocol with X25519, ChaCha20-Poly1305 and BLAKE2s, and P-256 signatures) to protect the messages between the phone and the person's computer.
 
 SOURCE CODE
-https://github.com/plutos-operating-system/plutos-os (folder "mobile")
+https://github.com/plutos-operating-system/plutos-mobile
 
 CONTACT
 [OPEN: name, email and phone for questions during review]

@@ -6,29 +6,29 @@
 
 | What | Where to | Evidence |
 |---|---|---|
-| Jobs, answers, picture requests | The person's own computer, encrypted end to end | `mobile/src/link/protocol.ts:8`, `mobile/src/link/channel.ts` |
-| The phone's name and public keys | The person's own computer, at pairing, encrypted | `mobile/src/link/pairing.ts:85` |
-| The connection itself: internet address, random room number, sizes and times | The relay. Not logged, not stored | `mobile/src/link/room.ts:58`; `relay:src/lib.rs:2`; `relay:deploy/Caddyfile:1` |
-| Device details, identifiers, scanner performance | Google, from ML Kit. Android only, when the scanner is used | `mobile/src/ui/Scanner.tsx:22`; the library's `android/build.gradle:145`; [Google's list](https://developers.google.com/ml-kit/android-data-disclosure) |
+| Jobs, answers, picture requests | The person's own computer, encrypted end to end | `src/link/protocol.ts:8`, `src/link/channel.ts` |
+| The phone's name and public keys | The person's own computer, at pairing, encrypted | `src/link/pairing.ts:85` |
+| The connection itself: internet address, random room number, sizes and times | The relay. Not logged, not stored | `src/link/room.ts:58`; `relay:src/lib.rs:2`; `relay:deploy/Caddyfile:1` |
+| Device details, identifiers, scanner performance | Google, from ML Kit. Android only, when the scanner is used | `src/ui/Scanner.tsx:22`; the library's `android/build.gradle:145`; [Google's list](https://developers.google.com/ml-kit/android-data-disclosure) |
 
-Nothing else opens a connection: the app's only network call is the one in `room.ts:58`. There are no analytics, ads or crash reports among the dependencies (`mobile/package.json`).
+Nothing else opens a connection: the app's only network call is the one in `room.ts:58`. There are no analytics, ads or crash reports among the dependencies (`package.json`).
 
 ## What stays on the phone
 
 | What | Evidence |
 |---|---|
-| The pairing record, in the Keychain or Keystore, this device only | `mobile/src/link/keystore.ts:56` |
-| The approval key, in security hardware, used only after the person's check | `mobile/ios/Plutos/ApprovalKey.swift:101`, `mobile/android/app/src/main/java/org/plutos/phone/ApprovalKeyModule.kt:173` |
-| Tasks, questions and pictures: in memory only | `mobile/src/state/app.ts:80` |
-| No Android backup | `mobile/android/app/src/main/AndroidManifest.xml:11` |
+| The pairing record, in the Keychain or Keystore, this device only | `src/link/keystore.ts:56` |
+| The approval key, in security hardware, used only after the person's check | `ios/Plutos/ApprovalKey.swift:101`, `android/app/src/main/java/org/plutos/phone/ApprovalKeyModule.kt:173` |
+| Tasks, questions and pictures: in memory only | `src/state/app.ts:80` |
+| No Android backup | `android/app/src/main/AndroidManifest.xml:11` |
 
 ## Apple: App Privacy
 
 **Suggested answer: Data Not Collected.**
 - Apple counts data as collected when it is sent off the phone "in a way that allows you and/or your third-party partners to access it for a period longer than what is necessary to service the transmitted request in real time" ([definition](https://developer.apple.com/app-store/app-privacy-details/)).
 - Messages can't be read by the relay. The connection details are used only while connected, and not kept.
-- ML Kit is not in the iPhone app (`mobile/react-native.config.js:8`).
-- Tracking: **No** (`mobile/ios/Plutos/PrivacyInfo.xcprivacy:42`).
+- ML Kit is not in the iPhone app (`react-native.config.js:8`).
+- Tracking: **No** (`ios/Plutos/PrivacyInfo.xcprivacy:42`).
 - OPEN: this is true only if the real relay runs as its code says, with no logs at the hosting company's own proxy or firewall. Check when it is set up.
 
 ## Google: Data safety
@@ -59,10 +59,10 @@ Say that parts of the app are restricted, because the real use needs a paired co
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Ads | No | `mobile/package.json` |
+| Ads | No | `package.json` |
 | Advertising ID | No. The built package doesn't ask for it | as above |
-| Sensitive permissions | None. The app's own list is internet and camera; the key storage library adds fingerprint, and ML Kit adds network state. Checked in a built package | `mobile/android/app/src/main/AndroidManifest.xml:3` |
-| Account creation and deletion | No accounts | there is no sign-in screen: `mobile/src/ui/Root.tsx` |
+| Sensitive permissions | None. The app's own list is internet and camera; the key storage library adds fingerprint, and ML Kit adds network state. Checked in a built package | `android/app/src/main/AndroidManifest.xml:3` |
+| Account creation and deletion | No accounts | there is no sign-in screen: `src/ui/Root.tsx` |
 | Target audience | OPEN. Suggested: 18 and over, which avoids the children's rules. The app suits younger people too, so this is the founder's choice | |
 | News, health, finance, government | None | |
 | AI-generated content | OPEN (plan, D6) | |
@@ -75,7 +75,7 @@ OPEN, to answer with care: the app shows an assistant's words and pictures of th
 
 ## Apple: encryption
 
-The app uses standard encryption that is not only the phone's own (`mobile/package.json`: `@noble/ciphers`, `@noble/curves`, `@noble/hashes`; `mobile/src/noise/noise.ts`).
+The app uses standard encryption that is not only the phone's own (`package.json`: `@noble/ciphers`, `@noble/curves`, `@noble/hashes`; `src/noise/noise.ts`).
 
 OPEN: the legal answer is the founder's. See the plan, section 4. `Info.plist` deliberately has no answer in it, so App Store Connect asks each time.
 

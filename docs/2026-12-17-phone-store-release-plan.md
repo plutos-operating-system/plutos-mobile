@@ -1,6 +1,6 @@
 # The phone app: the path to both stores
 
-17 December 2026. For `mobile/` ("Plutos", `org.plutos.phone`). It carries on from step 5 of `docs/superpowers/specs/2026-12-15-plutos-mobile-app-design.md`. The drafts it refers to are in `mobile/store/`.
+17 December 2026. For the phone app ("Plutos", `org.plutos.phone`). It carries on from step 5 of `docs/2026-12-15-plutos-mobile-app-design.md`. The drafts it refers to are in `store/`.
 
 Store rules below were read on 17 December 2026. Both stores change them often, so read the linked page again before each step that depends on it.
 
@@ -20,13 +20,13 @@ Test tracks with invited people don't need the review, so they come first.
 
 | What | Where |
 |---|---|
-| App icon for both phones, from the brand drawing. Before this, Android had the template's robot and the iPhone had none | `mobile/scripts/icons.sh` |
+| App icon for both phones, from the brand drawing. Before this, Android had the template's robot and the iPhone had none | `scripts/icons.sh` |
 | Launch screens on the app's own dark colour. Before this, the iPhone's said "Powered by React Native" | `ios/Plutos/LaunchScreen.storyboard`, `android/…/values*/styles.xml` |
 | One version number, in `package.json` (0.5.0, the roadmap's version for the phone app). The build number is given at build time | `android/app/build.gradle`, `project.pbxproj` |
 | Android release signing from the environment. With no key, a release build is unsigned; before this, it was signed with the public debug key | `android/app/build.gradle` |
 | A screen that fails to draw shows "Something went wrong" and a way back, instead of closing the app | `src/ui/Crash.tsx` |
 | Everyday demo tasks (Downloads, bills, holiday budget) and a sample picture with nobody's name | `src/demo/` |
-| Google Play's icon and feature graphic | `mobile/store/play-*.png` |
+| Google Play's icon and feature graphic | `store/play-*.png` |
 | Tests for all of this, and for the store text's length limits | `__tests__/release/` |
 
 ### Already right
@@ -65,7 +65,7 @@ Test tracks with invited people don't need the review, so they come first.
 | **Its domain** | None. The relay needs a public name for its certificate, and release builds of the app accept only secure addresses (`src/config.ts`) | As above |
 | **The page behind the QR code** | None. The code is a web address; a person who scans it with the phone's own camera should land on a page that says "Get the Plutos app" | The app's own scanner still works, because it reads only the part after `#` |
 | **Push notifications** | Not written: not in the relay, the link service or the app (`pushEnabled` is always false) | The app learns of a new question only while it is open. A question lasts 10 minutes, so one can run out unseen |
-| **Privacy policy and support pages** | Drafted in `mobile/store/privacy-policy.md`. Not published | Neither store accepts the app without a policy address |
+| **Privacy policy and support pages** | Drafted in `store/privacy-policy.md`. Not published | Neither store accepts the app without a policy address |
 
 The design asks the founder for an explicit yes to the server and the domain before either is bought or started.
 
@@ -97,17 +97,17 @@ Also from the guidelines:
 | F5 | **The server, the domain**, and later Apple's push key and the Firebase project | Explicit yes to each |
 | F6 | **The privacy policy**: who is named as responsible, a contact address, where it is published | Read by a lawyer if possible. The open points are marked in the draft |
 | F7 | **The encryption questions** | See below |
-| F8 | **The store questionnaires**: age rating, audience, trader status in the EU, privacy forms | Suggested answers in `mobile/store/forms.md` |
+| F8 | **The store questionnaires**: age rating, audience, trader status in the EU, privacy forms | Suggested answers in `store/forms.md` |
 | F9 | **Pressing Submit**, in each store | Always by hand |
 
 ### The security review, in the project's own words
 
-- `docs/superpowers/specs/2026-12-15-plutos-mobile-app-design.md`, section 9: "An outside security review of pairing, key storage, approval signatures comes before the public store release, as the phone-control design requires."
+- `docs/2026-12-15-plutos-mobile-app-design.md`, section 9: "An outside security review of pairing, key storage, approval signatures comes before the public store release, as the phone-control design requires."
 - `docs/design/2026-12-13-phone-control.md`, section 7: "an outside security review of the pairing flow before launch."
 - `docs/design/2026-12-13-phone-control-pairing-and-keys.md`, status line: "to be checked by an outside security review before launch." Its section 8 names two points to look at first: the four-digit compare code, and how the phone keeps its keys.
 - `README.md`, roadmap: "The phone app and agent mode for everyone, after an outside security review".
 
-What to hand the reviewer: `mobile/src/noise`, `mobile/src/link`, `mobile/src/native`, the two `ApprovalKey` modules, `core/pikko-link`, `plutos-relay`, and the three phone-control documents.
+What to hand the reviewer: `src/noise`, `src/link`, `src/native`, the two `ApprovalKey` modules, plutos-os's `core/pikko-link`, `plutos-relay`, and the three phone-control documents.
 
 ### Encryption
 
@@ -151,7 +151,7 @@ No dates are given. Steps 2, 9, 10 and 11 depend on other people, and nothing in
 
 ## 7. Screenshots
 
-- **Google Play** takes 2 to 8 pictures, each side from 320 to 3,840 px, the long side at most 2.3 times the short one ([rules](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)). The emulator's 1080 × 2400 fits. To be featured, Play also wants four of at least 1080 × 1920 in a 9:16 shape. The feature graphic (1024 × 500) is `mobile/store/play-feature-1024x500.png`.
-- **Pictures made so far** (17 December, by a throwaway workflow on GitHub's machines, not kept): Android at 1080 × 2400, in demo mode and paired with the real link service through the real relay; iPhone at 1320 × 2868 and 1206 × 2622, demo mode only. They meet the sizes below. To make them again, the steps were the Maestro flows of `mobile/e2e` with a `takeScreenshot` after each screen and the system's demo status bar.
+- **Google Play** takes 2 to 8 pictures, each side from 320 to 3,840 px, the long side at most 2.3 times the short one ([rules](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)). The emulator's 1080 × 2400 fits. To be featured, Play also wants four of at least 1080 × 1920 in a 9:16 shape. The feature graphic (1024 × 500) is `store/play-feature-1024x500.png`.
+- **Pictures made so far** (17 December, by a throwaway workflow on GitHub's machines, not kept): Android at 1080 × 2400, in demo mode and paired with the real link service through the real relay; iPhone at 1320 × 2868 and 1206 × 2622, demo mode only. They meet the sizes below. To make them again, the steps were the Maestro flows of `e2e/` with a `takeScreenshot` after each screen and the system's demo status bar.
 - **Apple** needs iPhone pictures at [1206 × 2622 or 1179 × 2556, plus a large size](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) such as 1320 × 2868, with no transparency. They have to come from an iPhone simulator: Apple doesn't accept another phone's look ([2.3.10](https://developer.apple.com/app-store/review/guidelines/#2.3.10)).
 - Use the app in use, not the welcome screen ([2.3.3](https://developer.apple.com/app-store/review/guidelines/#2.3.3)). The demo label shows in demo pictures, which is honest; pictures from a paired app don't have it.

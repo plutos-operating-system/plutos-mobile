@@ -2,7 +2,9 @@
 # Makes every app icon and launch picture from the brand's drawing (the
 # "Heart p", brand/plutos-app-icon.svg). Run it again after a brand change and
 # commit what it writes. Needs rsvg-convert (librsvg).
-#   mobile/scripts/icons.sh
+#   PLUTOS_OS_DIR=../plutos-os scripts/icons.sh
+# PLUTOS_OS_DIR is a plutos-os checkout: Google Play's feature graphic uses its
+# brand/ lockup.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
@@ -55,7 +57,7 @@ png "$tmp/play.svg" 512 "$here/store/play-icon-512.png"
 # Google Play's feature graphic: 1024 x 500, the brand's lockup on boot black.
 # (rsvg-convert only loads pictures beside the drawing; x makes up for the empty
 # space at the right of the lockup.)
-cp "$here/../brand/png/plutos-lockup-on-dark.png" "$tmp/lockup.png"
+cp "${PLUTOS_OS_DIR:?set PLUTOS_OS_DIR to a plutos-os checkout (for brand/)}/brand/png/plutos-lockup-on-dark.png" "$tmp/lockup.png"
 cat >"$tmp/feature.svg" <<SVG
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500"><rect width="1024" height="500" fill="#16141A"/>
 <image href="lockup.png" x="196" y="162" width="760" height="176"/></svg>

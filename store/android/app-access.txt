@@ -15,7 +15,7 @@ WHAT THE DEMO CAN'T SHOW
 A video of both with a real computer: [OPEN: link].
 
 SOURCE CODE
-https://github.com/plutos-operating-system/plutos-os (folder "mobile")
+https://github.com/plutos-operating-system/plutos-mobile
 
 CONTACT
 [OPEN: name, email and phone for questions during review]

@@ -1,6 +1,6 @@
 # Store drafts
 
-Drafts for the App Store and Google Play. Nothing here has been submitted. The order of work is in `docs/superpowers/plans/2026-12-17-phone-store-release.md`.
+Drafts for the App Store and Google Play. Nothing here has been submitted. The order of work is in `docs/2026-12-17-phone-store-release-plan.md`.
 
 | File | For |
 |---|---|

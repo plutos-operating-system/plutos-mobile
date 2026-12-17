@@ -1,0 +1,20 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["plutos", "qrscanner"],
+  "ios": {
+    "iosModuleName": "PlutosQrScanner"
+  },
+  "android": {
+    "androidNamespace": ["plutos", "qrscanner"],
+    "androidCxxLibName": "PlutosQrScanner"
+  },
+  "autolinking": {
+    "QrScanner": {
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridQrScanner"
+      }
+    }
+  },
+  "ignorePaths": ["**/node_modules"]
+}

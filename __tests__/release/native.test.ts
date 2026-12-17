@@ -75,3 +75,47 @@ describe("permissions", () => {
 
   it("keeps the pairing out of Android backups", () => expect(manifest).toContain('android:allowBackup="false"'));
 });
+
+describe("nothing sends data to Google or anyone else", () => {
+  // The Android QR reader used to be ML Kit, which sends Google device details
+  // and identifiers. Now it is ZXing, on the phone (modules/qr-scanner).
+  const google = /com\.google\.mlkit|com\.google\.android\.gms|com\.google\.firebase|com\.google\.android\.datatransport/;
+
+  it("has no ML Kit, Play services or Firebase in any Android build file", () => {
+    for (const f of ["android/build.gradle", "android/app/build.gradle", "modules/qr-scanner/android/build.gradle"]) {
+      expect(text(f)).not.toMatch(google);
+    }
+  });
+
+  it("reads QR codes with ZXing on Android", () => {
+    const deps = JSON.parse(text("package.json")).dependencies as Record<string, string>;
+    expect(deps["plutos-qr-scanner"]).toBe("file:modules/qr-scanner");
+    expect(Object.keys(deps).filter((d) => /barcode|mlkit|firebase|analytics|sentry|crashlytics/i.test(d))).toEqual([]);
+    expect(text("modules/qr-scanner/android/build.gradle")).toContain('implementation "com.google.zxing:core:');
+  });
+
+  it("leaves the device-info library's optional Google parts off", () => {
+    // react-native-device-info adds Firebase or Play services only when one of these is set.
+    for (const key of ["firebaseBomVersion", "firebaseIidVersion", "googlePlayServicesIidVersion", "playServicesAppSetVersion"]) {
+      expect(text("android/build.gradle")).not.toContain(key);
+    }
+  });
+});
+
+describe("phones only, for the first release", () => {
+  it("is an iPhone app, not an iPad one", () => {
+    const families = [...text("ios/Plutos.xcodeproj/project.pbxproj").matchAll(/TARGETED_DEVICE_FAMILY = ([^;]+);/g)].map((m) => m[1]);
+    expect(families).toEqual(["1", "1"]);
+    expect(plist).not.toContain("~ipad");
+  });
+
+  it("neither claims nor shuts out tablets on Android", () => {
+    // No screen-size lists: the app still installs and runs on a tablet, at phone layout.
+    expect(manifest).not.toMatch(/supports-screens|compatible-screens/);
+  });
+
+  it("doesn't mention tablets or iPads in either store's text", () => {
+    const store = ["ios/description.txt", "ios/promotional-text.txt", "ios/keywords.txt", "ios/subtitle.txt", "android/full-description.txt", "android/short-description.txt", "android/title.txt"];
+    for (const f of store) expect(text(`store/${f}`)).not.toMatch(/tablet|ipad/i);
+  });
+});

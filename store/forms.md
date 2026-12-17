@@ -9,7 +9,7 @@
 | Jobs, answers, picture requests | The person's own computer, encrypted end to end | `src/link/protocol.ts:8`, `src/link/channel.ts` |
 | The phone's name and public keys | The person's own computer, at pairing, encrypted | `src/link/pairing.ts:85` |
 | The connection itself: internet address, random room number, sizes and times | The relay. Not logged, not stored | `src/link/room.ts:58`; `relay:src/lib.rs:2`; `relay:deploy/Caddyfile:1` |
-| A report about an answer, only if the person taps "Report this answer" and then sends it | Opens the person's own email app (or a web page) addressed to the Plutos team; the app itself sends nothing. The text has no name, phone details or pairing in it, and the answer only if the person chooses "Add the answer" | `src/ui/report.ts:14`, `src/ui/report.ts:41`; the address is `src/config.ts:12` (not set yet) |
+| A report about an answer, only if the person taps "Report this answer" and then sends it | Opens the person's own email app (or a web page) addressed to the Plutos team; the app itself sends nothing. The text has no name, phone details or pairing in it, and the answer only if the person chooses "Add the answer" | `src/ui/report.ts:14`, `src/ui/report.ts:41`; the address is `src/config.ts:12` (the founder's, for reports only) |
 
 Nothing else opens a connection today: the app's only network call is the one in `src/link/room.ts:58`. There are no analytics, ads or crash reports among the dependencies (`package.json`).
 

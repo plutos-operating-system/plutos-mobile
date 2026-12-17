@@ -72,8 +72,9 @@ test("each finished answer can be reported; a task still working can't", async (
     const reports = screen.getAllByRole("button", { name: "Report this answer" });
     expect(reports).toHaveLength(2);
     await fireEvent.press(reports[0]!);
-    // Where reports go isn't set yet (REPORT_ANSWER_TO in src/config.ts).
-    expect(alert).toHaveBeenCalledWith("Reporting isn't ready yet", expect.any(String));
+    // Reports go by email (REPORT_ANSWER_TO in src/config.ts): it asks first
+    // whether to add the answer.
+    expect(alert).toHaveBeenCalledWith("Report this answer?", expect.any(String), expect.any(Array));
 
     const w = fake(states["tasks-working"]);
     await render(<Tasks app={w.app} state={w.state} />);

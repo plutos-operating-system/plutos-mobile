@@ -46,7 +46,7 @@ Test tracks with invited people don't need the review, so they come first.
 |---|---|---|
 | D3: replace ML Kit | Android reads the QR code with the app's own reader: a camera output built on ZXing (`com.google.zxing:core`, plain Java, no dependencies, no network code). ML Kit, and with it Play services, Firebase and Google's data transport, is gone from the app. CI fails if any of them comes back. Pasting the link works as before | `modules/qr-scanner/`, `src/ui/Scanner.tsx`, `.github/workflows/ci.yml` (job `android`) |
 | D4: phones only | The iPhone project is iPhone only (`TARGETED_DEVICE_FAMILY = 1`); it still runs on an iPad in a phone-sized window. Android lists no screen sizes, so it neither claims tablets nor shuts them out | `ios/Plutos.xcodeproj/project.pbxproj`, `ios/Plutos/Info.plist`, `__tests__/release/native.test.ts` |
-| D6: "Report this answer" | Next to each final answer from the assistant. It opens the person's email app (or a web form) with an empty report; the answer is added only if the person chooses. Where it goes is one constant, `REPORT_ANSWER_TO` in `src/config.ts`, not set yet (F10). Until then the button says reporting isn't ready | `src/ui/report.ts`, `src/ui/Tasks.tsx` |
+| D6: "Report this answer" | Next to each final answer from the assistant. It opens the person's email app (or a web form) with an empty report; the answer is added only if the person chooses. Where it goes is one constant, `REPORT_ANSWER_TO` in `src/config.ts`, set to the founder's email address for reports (F10) | `src/ui/report.ts`, `src/ui/Tasks.tsx` |
 | The iPhone end-to-end flows | The task field has the test id `task-field` on both phones, and the flows find it by that, not by its placeholder, which an iPhone doesn't show to Maestro | `src/ui/Tasks.tsx`, `e2e/*.yaml` |
 
 ### Still to do
@@ -108,7 +108,7 @@ Also from the guidelines:
 | F7 | **The encryption questions** | See below |
 | F8 | **The store questionnaires**: age rating, audience, trader status in the EU, privacy forms | Suggested answers in `store/forms.md` |
 | F9 | **Pressing Submit**, in each store | Always by hand |
-| F10 | **Where "Report this answer" goes** | An email address or a web form. Set `REPORT_ANSWER_TO` in `src/config.ts` (one line); until then the button says reporting isn't ready. Needed before closed testing on Google Play, where the AI rule (D6) applies |
+| F10 | ~~Where "Report this answer" goes~~ **Done 17 December**: an email address from the founder, in `REPORT_ANSWER_TO` (`src/config.ts`), for reports only. The app's general contact and the privacy contact are still open | |
 
 ### The security review, in the project's own words
 
@@ -134,7 +134,7 @@ The United States has its own rules, including [a yearly report for some apps, d
 | D3 | ML Kit on Android | Replace it with a scanner that sends nothing, or keep it and declare what it sends | **Decided 17 December: replace it.** Done |
 | D4 | iPad | Phone only (it still runs on an iPad, in a phone-sized window), or support it | **Decided 17 December: phone only for the first release.** Done |
 | D5 | The name in the stores | "Plutos", or longer if it is taken. Only registering it will tell | Register early (F2) |
-| D6 | Does Google's AI rule apply? | [The policy](https://support.google.com/googleplay/android-developer/answer/14094294?hl=en) covers apps where "AI generated chatbot interaction is a central feature". Plutos shows an assistant's words, but the assistant runs on the person's computer | **Decided 17 December: add "Report this answer".** Done, waiting for the address (F10) |
+| D6 | Does Google's AI rule apply? | [The policy](https://support.google.com/googleplay/android-developer/answer/14094294?hl=en) covers apps where "AI generated chatbot interaction is a central feature". Plutos shows an assistant's words, but the assistant runs on the person's computer | **Decided 17 December: add "Report this answer".** Done, with the founder's address (F10) |
 
 ## 6. Order of work
 

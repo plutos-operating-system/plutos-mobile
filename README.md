@@ -93,6 +93,16 @@ changes. Every night the interop tests also run against plutos-os `main`, so a c
 the computer side that breaks the phone is caught within a day. When a plutos-os release
 changes the link, move `PLUTOS_OS_REF` to it in a pull request here.
 
+## Release builds
+
+The version people see is `version` in `package.json`; keep `MARKETING_VERSION` in the Xcode project the same (a test checks). The build number must grow with every upload and is given when building.
+
+- **Android:** `./gradlew bundleRelease -PplutosBuild=42` (from `android/`). The upload key comes from four environment variables: `PLUTOS_UPLOAD_KEY_FILE`, `PLUTOS_UPLOAD_STORE_PASSWORD`, `PLUTOS_UPLOAD_KEY_ALIAS` and `PLUTOS_UPLOAD_KEY_PASSWORD`. Without them the build is unsigned. To try a release build on an emulator, use `./gradlew assembleRelease -PplutosTestSigning`, which signs it with the debug key.
+- **iPhone:** pass `CURRENT_PROJECT_VERSION=42` to `xcodebuild`. Signing is not set up yet.
+- **Icons and launch pictures:** `scripts/icons.sh` makes them from the brand drawing (needs `rsvg-convert`).
+
+The store drafts are in `store/`. What is left before publishing is in `docs/2026-12-17-phone-store-release-plan.md`.
+
 ## Contributing
 
 Pull requests are welcome. The rules are the same as in plutos-os (see its

@@ -28,7 +28,7 @@ svg() {
 }
 png() { rsvg-convert -w "$2" -h "$2" "$1" -o "$3"; }
 
-# iPhone and iPad: one full square; the phone rounds it. The store refuses an
+# iPhone: one full square; the phone rounds it. The store refuses an
 # alpha channel, and rsvg-convert writes none for a picture that is all opaque.
 ios="$here/ios/Plutos/Images.xcassets"
 svg "$tmp/full.svg" 1024 "$RUST" 6 "$ICE" "$HAZE"

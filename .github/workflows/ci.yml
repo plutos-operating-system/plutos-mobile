@@ -1,0 +1,205 @@
+name: CI
+on:
+  push:
+  pull_request:
+  # Nightly: the interop tests against plutos-os main (the interop-main job),
+  # so a change on the computer side that breaks the phone is caught within a day.
+  schedule:
+    - cron: '23 2 * * *'
+  # By hand: runs interop-main only.
+  workflow_dispatch:
+permissions:
+  contents: read
+# A newer push to the same branch or pull request cancels the run it replaces
+# (main's runs are kept).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+env:
+  # The plutos-os commit the interop and emulator jobs build pikko-linkd from
+  # (v0.4.1). Move it in a pull request when a plutos-os release changes the link.
+  PLUTOS_OS_REF: f468d3e3c9ebbaf7f089c6be59818338c8178662
+jobs:
+  # No tool attribution in commit messages or tracked files.
+  no-attribution:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: bash scripts/no-attribution-test.sh
+      - run: scripts/no-attribution.sh "origin/${{ github.base_ref }}..HEAD"
+
+  # Typecheck, lint and the Jest tests.
+  check:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  android:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: ./gradlew assembleDebug
+        working-directory: android
+
+  ios:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    # The camera's Nitro modules need Swift 6.2 (Xcode 26); macos-15's
+    # Xcode 16.4 compiler crashes on them.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: pod install
+        working-directory: ios
+      - run: xcodebuild -workspace Plutos.xcworkspace -scheme Plutos -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+        working-directory: ios
+
+  # The phone app against the real pikko-linkd (from plutos-os at PLUTOS_OS_REF)
+  # and plutos-relay, both built here. The app is checked out in app/, plutos-os
+  # next to it in plutos-os/.
+  interop:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    env:
+      PLUTOS_OS_DIR: ${{ github.workspace }}/plutos-os
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: plutos-operating-system/plutos-os
+          ref: ${{ env.PLUTOS_OS_REF }}
+          path: plutos-os
+      - uses: dtolnay/rust-toolchain@1.93.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run test:interop
+
+  # Nightly (and by hand): the same interop tests against plutos-os main.
+  interop-main:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    env:
+      PLUTOS_OS_DIR: ${{ github.workspace }}/plutos-os
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: plutos-operating-system/plutos-os
+          ref: main
+          path: plutos-os
+      - name: Which plutos-os commit
+        run: git -C "$PLUTOS_OS_DIR" log -1 --format='plutos-os main at %h, %s'
+      - uses: dtolnay/rust-toolchain@1.93.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run test:interop
+
+  # The phone app on an Android emulator (Maestro): demo mode, and pairing with
+  # the real pikko-linkd through the real plutos-relay (e2e/).
+  e2e-android:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: app
+    env:
+      PLUTOS_OS_DIR: ${{ github.workspace }}/plutos-os
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: plutos-operating-system/plutos-os
+          ref: ${{ env.PLUTOS_OS_REF }}
+          path: plutos-os
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@1.93.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | MAESTRO_VERSION=2.14.0 bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - run: ./gradlew assembleDebug
+        working-directory: app/android
+      # The emulator needs hardware acceleration.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: app
+          script: e2e/ci-flows.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: maestro-logs
+          path: |
+            /home/runner/.maestro/tests
+            app/metro.log
+          if-no-files-found: ignore

@@ -1,4 +1,5 @@
 import React from "react";
+import { Alert } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Tasks } from "../../src/ui/Tasks";
 import { fake, states } from "../../tests/ui/fixtures";
@@ -61,4 +62,29 @@ test("cannot send while not connected, and a view-only phone has no composer", a
   await rerender(<Tasks app={f.app} state={f.state} />);
   expect(screen.queryByLabelText("Task")).toBeNull();
   expect(screen.getByText(/This phone can look but not send tasks/)).toBeOnTheScreen();
+});
+
+test("each finished answer can be reported; a task still working can't", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  try {
+    const f = fake(states["tasks-finished"]);
+    await render(<Tasks app={f.app} state={f.state} />);
+    const reports = screen.getAllByRole("button", { name: "Report this answer" });
+    expect(reports).toHaveLength(2);
+    await fireEvent.press(reports[0]!);
+    // Where reports go isn't set yet (REPORT_ANSWER_TO in src/config.ts).
+    expect(alert).toHaveBeenCalledWith("Reporting isn't ready yet", expect.any(String));
+
+    const w = fake(states["tasks-working"]);
+    await render(<Tasks app={w.app} state={w.state} />);
+    expect(screen.queryByRole("button", { name: "Report this answer" })).toBeNull();
+  } finally {
+    alert.mockRestore();
+  }
+});
+
+test("the task field has the same test id on both phones", async () => {
+  const f = fake(states["tasks-empty"]);
+  await render(<Tasks app={f.app} state={f.state} />);
+  expect(screen.getByTestId("task-field")).toBe(screen.getByLabelText("Task"));
 });

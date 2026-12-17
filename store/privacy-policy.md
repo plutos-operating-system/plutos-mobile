@@ -11,7 +11,7 @@ This policy covers the Plutos app for iPhone and Android, and the relay the Plut
 
 - The app has no account, no ads and no tracking.
 - What you send to your computer, and what it sends back, is encrypted between your phone and your computer. We can't read it.
-- The app sends us no information about you, on iPhone or Android.
+- The app sends us no information about you, on iPhone or Android. If you turn on notifications, the only thing used is an identifier for your phone, to deliver them. See below.
 
 ## What stays on your phone
 
@@ -34,6 +34,19 @@ Your phone and your computer meet through a relay. Like any server, it receives 
 If you run your own relay, or use someone else's, its owner answers for it.
 
 OPEN: the company that hosts the relay, and the country it is in.
+
+## Notifications
+
+OPEN: this section applies once notifications are in the app.
+
+If you turn on notifications, your phone gets an identifier for notifications (a "token") from Apple on iPhone, or from Google's Firebase Cloud Messaging on Android. On Android, Firebase also keeps an installation ID for the app, which it uses to issue the token.
+
+- **What for:** only to deliver notifications to your phone. Not for advertising, analytics or tracking, and not linked to your name or any account (there are none).
+- **Where it goes:** to your computer, inside the encrypted link, and from there to the Plutos push service, which passes it to Apple or Google with each notification. It is not shared with anyone else.
+- **What a notification says:** only "Your computer has a question. Open Plutos to answer." Your tasks, answers and screen never go into a notification.
+- **Turning it off:** turn notifications off in your phone's settings, or remove the phone on your computer.
+
+OPEN: how long the push service and Google keep the token and installation ID, and how to ask for them to be deleted. Read Apple's and Google's own terms for their push services.
 
 ## The camera
 

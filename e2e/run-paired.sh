@@ -2,7 +2,8 @@
 # Pair the debug app on an emulator (or device) with the real desktop link:
 # starts the rig (pikko-linkd + plutos-relay + a pretend agentd), reverses its
 # port with adb, runs paired.yaml with the pairing link, and stops the rig.
-# Needs: adb, maestro, node and cargo. The app must already be installed, and
+# Needs: adb, maestro, node, cargo and PLUTOS_OS_DIR (a plutos-os checkout,
+# for pikko-linkd; see tests/interop/rig.ts). The app must already be installed, and
 # the debug app can only make its approval key on a phone with a screen lock;
 # on an emulator, whose Keystore is software only, it also needs
 # `adb shell setprop debug.plutos.e2e 1` (e2e/ci-flows.sh does both).

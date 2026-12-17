@@ -1,6 +1,6 @@
-// Starts the real thing: plutos-relay (from its git tag), pikko-linkd (from
-// this checkout's core/) and a pretend agentd, and talks to the link's local
-// control socket the way Settings does.
+// Starts the real thing: plutos-relay (from its git tag), pikko-linkd (from a
+// plutos-os checkout, PLUTOS_OS_DIR) and a pretend agentd, and talks to the
+// link's local control socket the way Settings does.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, connect } from "node:net";
@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { FakeAgentd } from "./fake-agentd";
 
-// The mobile/ folder; the core workspace is ../core.
+// This repository's root.
 const phoneDir = resolve(__dirname, "../..");
 export const RELAY_TAG = "v0.1.0";
 const RELAY_REPO = "https://github.com/plutos-operating-system/plutos-relay";
@@ -30,10 +30,25 @@ export function relayBinary(): string {
   return join(target, "release", "plutos-relay");
 }
 
+/** The core/ workspace of the plutos-os checkout in PLUTOS_OS_DIR. */
+function coreDir(): string {
+  const os = process.env.PLUTOS_OS_DIR;
+  if (!os) {
+    throw new Error(
+      "PLUTOS_OS_DIR is not set: point it at a plutos-os checkout (https://github.com/plutos-operating-system/plutos-os), or set PIKKO_LINKD_BIN to a built pikko-linkd",
+    );
+  }
+  const core = join(resolve(os), "core");
+  if (!existsSync(join(core, "pikko-link", "Cargo.toml"))) {
+    throw new Error(`PLUTOS_OS_DIR (${os}) does not look like a plutos-os checkout: no core/pikko-link/Cargo.toml`);
+  }
+  return core;
+}
+
 /** pikko-linkd with the test-only file secret store. */
 export function linkBinary(): string {
   if (process.env.PIKKO_LINKD_BIN) return process.env.PIKKO_LINKD_BIN;
-  const core = resolve(phoneDir, "../core");
+  const core = coreDir();
   const target = process.env.CARGO_TARGET_DIR ?? join(phoneDir, ".cache", "link-target");
   run("cargo", ["build", "-p", "pikko-link", "--features", "test-hooks", "--bin", "pikko-linkd", "--locked"], core, { CARGO_TARGET_DIR: target });
   return join(target, "debug", "pikko-linkd");

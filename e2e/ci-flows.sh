@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside the emulator in CI: install the debug app, serve its JavaScript
-# from Metro, then run both Maestro flows. Needs adb, maestro, node and cargo.
+# from Metro, then run both Maestro flows. Needs adb, maestro, node, cargo and
+# PLUTOS_OS_DIR (a plutos-os checkout, for pikko-linkd).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

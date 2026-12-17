@@ -5,7 +5,7 @@ want plain TTF files, and React Native picks a font by its file (Android) or
 PostScript name (iOS), not by weight, so each weight the app uses becomes its
 own static file named Family-Weight.ttf, with the same PostScript name.
 
-Run from mobile/ after npm install, with fonttools and brotli installed:
+Run from the repository root after npm install, with fonttools and brotli installed:
     python3 scripts/fonts.py
 then link them into the native projects with npx react-native-asset.
 """

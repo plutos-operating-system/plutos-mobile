@@ -18,7 +18,7 @@ Nothing else opens a connection today: the app's only network call is the one in
 | What | Where to | Why |
 |---|---|---|
 | The phone's notification address (the push token): Apple's on iPhone, Firebase Cloud Messaging's on Android | The person's own computer, inside the encrypted link; the computer hands it to Plutos's push service with each push; Apple or Google deliver it | Only to deliver notifications |
-| On Android, Firebase's installation ID, which Firebase Messaging uses to issue the token | Google (Firebase) | Only to deliver notifications |
+| On Android, the first time the app asks for a token, Firebase Installations sends Google: the Firebase installation ID, the app's Firebase app id and API key, the package name and the signing certificate's SHA-1. Its `X-Firebase-Client` header also carries the device name, model and brand, and which store installed the app (found by the A1 review) | Google (Firebase) | Only to deliver notifications |
 | The notification itself | Apple or Google, then the phone | It carries no words of its own, only which of the app's own texts to show: "Your computer has a question" / "Open Plutos to answer." No task, answer or name |
 
 None of it is linked to a name or account (the app has none), used for tracking or ads, or shared with anyone beyond Apple or Google delivering the notification. The person turns notifications on after pairing; without them the app works as today.
@@ -59,11 +59,11 @@ Needed from closed testing on; apps only in internal testing don't fill it in ([
 | Question | Answer |
 |---|---|
 | Does the app collect or share any of the required data types? | **Yes**: Device or other IDs |
-| Which | The Firebase Cloud Messaging token and Firebase's installation ID |
+| Which | The Firebase Cloud Messaging token and Firebase's installation ID, which Google lists under this type by name ("Firebase installation ID", [source](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en)). Firebase Installations also sends the device's name, model and brand and the installer with that request. Google's list of data types has no "device model" or "device info" type: the closest are Device or other IDs and Diagnostics ("any technical diagnostics"). Suggested: declare them under Device or other IDs, with the same purpose. OPEN for the founder: confirm against Firebase's own published data safety information on the day, which Google tells developers to use |
 | Collected or shared | **Collected.** Not shared: Google delivering the notification is a service provider acting for the app, which Google's form doesn't count as sharing |
 | Processed ephemerally? | No: Firebase keeps the installation ID while the app is installed |
 | Required or optional | **Optional**: asked only after pairing, when the person turns notifications on |
-| Purpose | **App functionality** only (delivering notifications). Not analytics, advertising, personalisation or fraud prevention |
+| Purpose | **App functionality** only (delivering notifications). Not analytics, advertising, personalisation or fraud prevention. Not linked to the person's identity (there is no account), not used for tracking |
 | Encrypted in transit | **Yes** |
 | Can people ask for it to be deleted? | OPEN: uninstalling the app deletes Firebase's installation ID on the phone; the founder confirms how Firebase deletes it on Google's side, and whether removing the phone on the computer drops the token |
 | Other types | None; the rows below still hold |

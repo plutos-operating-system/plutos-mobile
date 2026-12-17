@@ -39,7 +39,7 @@ OPEN: the company that hosts the relay, and the country it is in.
 
 OPEN: this section applies once notifications are in the app.
 
-If you turn on notifications, your phone gets an identifier for notifications (a "token") from Apple on iPhone, or from Google's Firebase Cloud Messaging on Android. On Android, Firebase also keeps an installation ID for the app, which it uses to issue the token.
+If you turn on notifications, your phone gets an identifier for notifications (a "token") from Apple on iPhone, or from Google's Firebase Cloud Messaging on Android. On Android, Firebase also keeps an installation ID for the app, which it uses to issue the token. When the token is first requested, Firebase sends Google that installation ID, the app's own Firebase details and package name, your phone's name, model and brand, and which store installed the app.
 
 - **What for:** only to deliver notifications to your phone. Not for advertising, analytics or tracking, and not linked to your name or any account (there are none).
 - **Where it goes:** to your computer, inside the encrypted link, and from there to the Plutos push service, which passes it to Apple or Google with each notification. It is not shared with anyone else.

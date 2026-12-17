@@ -65,13 +65,14 @@ jobs:
       # The QR reader's own tests (modules/qr-scanner), then the app.
       - run: ./gradlew :plutos-qr-scanner:testDebugUnitTest assembleDebug
         working-directory: android
-      # The app sends nothing to Google: no ML Kit, Play services, Firebase or
-      # Google's data transport may come in, even through another library.
+      # The app sends nothing to Google: no ML Kit, Play services, Play Core
+      # (in-app review or update), Firebase or Google's data transport may come
+      # in, even through another library.
       - name: No Google data libraries in the release app
         working-directory: android
         run: |
           ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/deps.txt"
-          if grep -E 'com\.google\.(mlkit|firebase|android\.gms|android\.datatransport)' "$RUNNER_TEMP/deps.txt"; then
+          if grep -E 'com\.google\.(mlkit|firebase|android\.gms|android\.play|android\.datatransport)' "$RUNNER_TEMP/deps.txt"; then
             echo "::error::A Google data library is in the release app (above). The store forms say nothing is collected."
             exit 1
           fi

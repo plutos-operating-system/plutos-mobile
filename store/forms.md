@@ -1,6 +1,6 @@
 # Answers for the stores' forms
 
-**Draft, 17 December 2026.** Each answer is taken from what the code does today, with the place that shows it. Paths are in this repository; `relay:` means the `plutos-relay` repository at v0.1.0. Check again if a library or the relay changes. The founder fills in and confirms the real forms.
+**Draft, 17 December 2026; data safety updated the same day, after the Android QR reader moved from ML Kit to ZXing.** Each answer is taken from what the code does today, with the place that shows it. Paths are in this repository; `relay:` means the `plutos-relay` repository at v0.1.0. Check again if a library or the relay changes. The founder fills in and confirms the real forms.
 
 ## What leaves the phone
 
@@ -9,9 +9,13 @@
 | Jobs, answers, picture requests | The person's own computer, encrypted end to end | `src/link/protocol.ts:8`, `src/link/channel.ts` |
 | The phone's name and public keys | The person's own computer, at pairing, encrypted | `src/link/pairing.ts:85` |
 | The connection itself: internet address, random room number, sizes and times | The relay. Not logged, not stored | `src/link/room.ts:58`; `relay:src/lib.rs:2`; `relay:deploy/Caddyfile:1` |
-| Device details, identifiers, scanner performance | Google, from ML Kit. Android only, when the scanner is used | `src/ui/Scanner.tsx:22`; the library's `android/build.gradle:145`; [Google's list](https://developers.google.com/ml-kit/android-data-disclosure) |
+| A report about an answer, only if the person taps "Report this answer" and then sends it | Opens the person's own email app (or a web page) addressed to the Plutos team; the app itself sends nothing. The text has no name, phone details or pairing in it, and the answer only if the person chooses "Add the answer" | `src/ui/report.ts:14`, `src/ui/report.ts:41`; the address is `src/config.ts:12` (not set yet) |
 
-Nothing else opens a connection: the app's only network call is the one in `room.ts:58`. There are no analytics, ads or crash reports among the dependencies (`package.json`).
+Nothing else opens a connection: the app's only network call is the one in `src/link/room.ts:58`. There are no analytics, ads or crash reports among the dependencies (`package.json`).
+
+**The QR code is read on the phone.** On Android the app's own reader (`modules/qr-scanner`) looks at camera frames with ZXing (`com.google.zxing:core` 3.5.4, `modules/qr-scanner/android/build.gradle:132`), a plain Java library with no dependencies and no network code. It hands only the code's text to the app (`HybridQrOutput.kt:89`, used at `src/ui/Scanner.tsx:23`). On the iPhone the camera's own object output reads it; the Android reader isn't linked there (`modules/qr-scanner/react-native.config.js:5`). Frames are not kept or sent.
+
+**Kept that way by CI.** The `android` job fails if ML Kit, Play services, Firebase or Google's data transport appear anywhere in the release app's libraries (`.github/workflows/ci.yml:70`), and `__tests__/release/native.test.ts:79` checks the build files. Checked on 17 December in a local build: the release libraries contain none of them. The Google libraries left are build helpers and CameraX's own (Guava, Dagger, Auto Value annotations, jsr305, Error Prone annotations) plus `installreferrer` from `react-native-device-info`, which talks only to the Play Store app on the phone, is never called by Plutos, and has its permission removed (`android/app/src/main/AndroidManifest.xml:7`).
 
 ## What stays on the phone
 
@@ -27,7 +31,8 @@ Nothing else opens a connection: the app's only network call is the one in `room
 **Suggested answer: Data Not Collected.**
 - Apple counts data as collected when it is sent off the phone "in a way that allows you and/or your third-party partners to access it for a period longer than what is necessary to service the transmitted request in real time" ([definition](https://developer.apple.com/app-store/app-privacy-details/)).
 - Messages can't be read by the relay. The connection details are used only while connected, and not kept.
-- ML Kit is not in the iPhone app (`react-native.config.js:8`).
+- Nothing in the iPhone app sends data anywhere else: the QR code is read by the camera's own object output (`src/ui/Scanner.tsx:29`).
+- "Report this answer" opens the person's own email app; the app sends nothing itself (`src/ui/report.ts:41`). Apple counts what a person chooses to send by email as theirs, not as data the app collects.
 - Tracking: **No** (`ios/Plutos/PrivacyInfo.xcprivacy:42`).
 - OPEN: this is true only if the real relay runs as its code says, with no logs at the hosting company's own proxy or firewall. Check when it is set up.
 
@@ -35,19 +40,19 @@ Nothing else opens a connection: the app's only network call is the one in `room
 
 Needed from closed testing on; apps only in internal testing don't fill it in ([source](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en)).
 
-**With ML Kit, as the code is today:**
+**As the code is today: no data collected, no data shared.**
 
-| Question | Answer |
-|---|---|
-| Does the app collect or share any of the required data types? | **Yes** |
-| Types | Device or other IDs; App info and performance: diagnostics. OPEN: match these to Google's own ML Kit guidance on the day |
-| Collected or shared | Collected, by a library. Google says ML Kit doesn't pass it to others |
-| Purpose | Analytics (Google: "diagnostics and usage analytics") |
-| Required or optional | OPEN: the scanner is the normal way to pair, so "required" is the careful answer |
-| Encrypted on the way | **Yes** |
-| Can people ask for it to be deleted? | OPEN: the project doesn't hold it. Google does |
+| Question | Answer | Evidence |
+|---|---|---|
+| Does the app collect or share any of the required data types? | **No** | The only connection is to the relay (`src/link/room.ts:58`), carrying messages encrypted end to end (`src/link/channel.ts`). Google's form leaves out data sent this way: messages that only the sender and receiver can read, with no one in between able to ([source](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en)) |
+| The QR scanner | Reads the code on the phone, sends nothing | ZXing, `modules/qr-scanner/android/build.gradle:132`; no ML Kit or Play services in the release app (`.github/workflows/ci.yml:70`) |
+| Device or other IDs | None | No library that reads an advertising or app-set ID: `react-native-device-info`'s optional Google parts are off (`__tests__/release/native.test.ts:99`). The phone's name goes only to the person's own computer, encrypted (`src/link/pairing.ts:85`) |
+| Crash reports, diagnostics | None | No crash or analytics library in `package.json`; plan item C12 |
+| "Report this answer" | Not collection by the app | It opens the person's own email app (or a web page) with an empty report; the person writes and sends it, or not (`src/ui/report.ts:14`, `src/ui/report.ts:41`) |
+| Is data encrypted in transit? | Not asked when nothing is collected. The link is encrypted end to end anyway | `src/noise/noise.ts` |
+| Can people ask for data to be deleted? | Not asked when nothing is collected. Forgetting the computer erases the phone's keys | `src/link/keystore.ts` |
 
-**If ML Kit is replaced (recommended):** the answer is **No data collected, no data shared**. Messages that only the sender and receiver can read, with no one in between able to, are outside Google's form, by its own rules.
+OPEN: if the address in `src/config.ts:12` is a web form, the founder answers for what that form's site records.
 
 Either way: a privacy policy link is required.
 
@@ -61,11 +66,11 @@ Say that parts of the app are restricted, because the real use needs a paired co
 |---|---|---|
 | Ads | No | `package.json` |
 | Advertising ID | No. The built package doesn't ask for it | as above |
-| Sensitive permissions | None. The app's own list is internet and camera; the key storage library adds fingerprint, and ML Kit adds network state. Checked in a built package | `android/app/src/main/AndroidManifest.xml:3` |
+| Sensitive permissions | None. The app's own list is internet and camera (`android/app/src/main/AndroidManifest.xml:4`); the key storage library adds fingerprint, and CameraX's video part (through `androidx.media3`) adds network state, a normal permission that reads whether the phone is online and sends nothing. Checked in a release manifest built on 17 December | `android/app/src/main/AndroidManifest.xml:4` |
 | Account creation and deletion | No accounts | there is no sign-in screen: `src/ui/Root.tsx` |
 | Target audience | OPEN. Suggested: 18 and over, which avoids the children's rules. The app suits younger people too, so this is the founder's choice | |
 | News, health, finance, government | None | |
-| AI-generated content | OPEN (plan, D6) | |
+| AI-generated content | Every final answer from the assistant has "Report this answer" next to it, in the app (plan, D6). Where reports go is OPEN until the founder gives an address | `src/ui/Tasks.tsx:77`, `src/config.ts:12` |
 
 ## Age rating, both stores
 
@@ -88,4 +93,5 @@ OPEN: the legal answer is the founder's. See the plan, section 4. `Info.plist` d
 | Support address | OPEN: a page with a way to reach a person |
 | Website | https://plutos-operating-system.github.io |
 | Copyright | OPEN |
+| Devices | Phones only for the first release. Apple: the app is iPhone only (`ios/Plutos.xcodeproj/project.pbxproj:330`), so no iPad screenshots; it still runs on an iPad in a phone-sized window. Google: upload phone screenshots only and leave the 7-inch and 10-inch tablet sections empty; the app still installs and runs on tablets, at phone layout, because the manifest lists no screen sizes | `__tests__/release/native.test.ts` ("phones only") |
 | Feature graphic (Google, 1024 × 500) | `play-feature-1024x500.png`: the logo on the app's dark colour |

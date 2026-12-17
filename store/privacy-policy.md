@@ -11,8 +11,7 @@ This policy covers the Plutos app for iPhone and Android, and the relay the Plut
 
 - The app has no account, no ads and no tracking.
 - What you send to your computer, and what it sends back, is encrypted between your phone and your computer. We can't read it.
-- The iPhone app sends us no information about you.
-- On Android, the part that scans the pairing code is made by Google and sends Google some technical information. See below.
+- The app sends us no information about you, on iPhone or Android.
 
 ## What stays on your phone
 
@@ -38,13 +37,13 @@ OPEN: the company that hosts the relay, and the country it is in.
 
 ## The camera
 
-Used only to scan the pairing code your computer shows. Pictures from the camera are not saved or sent.
+Used only to scan the pairing code your computer shows. The code is read on your phone, on both iPhone and Android. Pictures from the camera are not saved or sent.
 
-## Google's code scanner, on Android only
+## Reporting an answer
 
-The Android app finds the pairing code with Google's ML Kit. The scan happens on your phone. ML Kit sends Google technical information for diagnostics: your phone's make, model and Android version, this app's name and version, an identifier for the installation, and how well the scanner worked. Google describes it at https://developers.google.com/ml-kit/android-data-disclosure.
+Next to each answer from the assistant there is **Report this answer**. It opens your own email app with an empty report to the Plutos team; you write it and choose whether to send it. The answer itself is added only if you choose **Add the answer**. Nothing else about you or your phone is put in it. If you send it, we receive what you wrote and your email address, and use them only to look into the report.
 
-OPEN: remove this section if ML Kit is replaced before release.
+OPEN: the address reports go to, and how long reports are kept.
 
 ## Deleting everything
 

@@ -23,7 +23,7 @@ export function reportLink(to: string, answer: string, addAnswer = false): strin
 }
 
 function notReady() {
-  Alert.alert("Reporting isn't ready yet", "This version of the app can't send reports. The version in the app stores will.");
+  Alert.alert("Reporting isn't ready yet", "This version of the app can't send reports yet.");
 }
 
 /** Asks what to send, then opens the person's email app or the form. */

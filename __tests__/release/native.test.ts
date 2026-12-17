@@ -11,6 +11,8 @@ const png = (p: string) => {
   return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), colour: b[25] };
 };
 const version = JSON.parse(text("package.json")).version as string;
+// Set by the release workflow (plan, C4): checks that only a store build needs.
+const releasing = process.env.PLUTOS_RELEASE === "1";
 const plist = text("ios/Plutos/Info.plist");
 const gradle = text("android/app/build.gradle");
 const manifest = text("android/app/src/main/AndroidManifest.xml");
@@ -79,9 +81,9 @@ describe("permissions", () => {
 describe("nothing sends data to Google or anyone else", () => {
   // The Android QR reader used to be ML Kit, which sends Google device details
   // and identifiers. Now it is ZXing, on the phone (modules/qr-scanner).
-  const google = /com\.google\.mlkit|com\.google\.android\.gms|com\.google\.firebase|com\.google\.android\.datatransport/;
+  const google = /com\.google\.mlkit|com\.google\.android\.gms|com\.google\.android\.play|com\.google\.firebase|com\.google\.android\.datatransport/;
 
-  it("has no ML Kit, Play services or Firebase in any Android build file", () => {
+  it("has no ML Kit, Play services, Play Core or Firebase in any Android build file", () => {
     for (const f of ["android/build.gradle", "android/app/build.gradle", "modules/qr-scanner/android/build.gradle"]) {
       expect(text(f)).not.toMatch(google);
     }
@@ -117,5 +119,23 @@ describe("phones only, for the first release", () => {
   it("doesn't mention tablets or iPads in either store's text", () => {
     const store = ["ios/description.txt", "ios/promotional-text.txt", "ios/keywords.txt", "ios/subtitle.txt", "android/full-description.txt", "android/short-description.txt", "android/title.txt"];
     for (const f of store) expect(text(`store/${f}`)).not.toMatch(/tablet|ipad/i);
+  });
+});
+
+describe("before a store build", () => {
+  // Skipped in everyday CI; the release workflow runs these tests with
+  // PLUTOS_RELEASE=1 and must stop while they fail.
+  (releasing ? it : it.skip)("knows where \"Report this answer\" goes", () => {
+    const { REPORT_ANSWER_TO } = require("../../src/config") as typeof import("../../src/config");
+    expect(REPORT_ANSWER_TO).toMatch(/^(mailto:[^@\s]+@[^@\s]+|https:\/\/\S+)$/);
+  });
+});
+
+describe("the camera parts agree", () => {
+  it("builds the QR reader against the same CameraX as the camera library", () => {
+    const camera = text("node_modules/react-native-vision-camera/android/build.gradle").match(/camerax_version = "([^"]+)"/)?.[1];
+    const reader = text("modules/qr-scanner/android/build.gradle").match(/androidx\.camera:camera-core:([^"]+)"/)?.[1];
+    expect(camera).toBeDefined();
+    expect(reader).toBe(camera);
   });
 });

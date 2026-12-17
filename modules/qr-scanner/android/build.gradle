@@ -125,7 +125,8 @@ repositories {
 dependencies {
   implementation "com.facebook.react:react-native:+"
 
-  // ImageAnalysis, the frames the reader looks at. The same version as the camera's.
+  // ImageAnalysis, the frames the reader looks at. The same version as the
+  // camera library's camerax_version (__tests__/release/native.test.ts checks).
   implementation "androidx.camera:camera-core:1.7.0-rc02"
 
   // The QR reader. Plain Java with no dependencies of its own and no network code.

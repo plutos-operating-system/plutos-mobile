@@ -99,14 +99,13 @@ if (!hasUploadKey && uploadKey.values().any { it }) {
 }
 
 /**
- * Firebase, for notifications on Android. The real google-services.json comes from
- * Plutos's Firebase project and goes in android/app/ (git ignores it there). Until
- * it is there, debug builds use the made-up one in src/debug/, which can't get a
- * notification address, and a release build stops: one can't reach a store
- * without the real file. The exception is a release build tried on an emulator
- * (-PplutosTestSigning, no upload key), which is made without Firebase.
+ * Firebase, only to deliver notifications on Android. Its settings for Plutos's
+ * project, google-services.json, go in android/app/ and are never committed (git
+ * ignores the file). Without it, a build is made with no Firebase project: the
+ * app works, and asking for a notification address answers "unsupported". A
+ * build with the upload key (one for a store) stops instead.
  */
-if (!file("google-services.json").exists() && !hasUploadKey && project.hasProperty("plutosTestSigning")) {
+if (!file("google-services.json").exists() && !hasUploadKey) {
     googleServices { missingGoogleServicesStrategy = com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy.WARN }
 }
 

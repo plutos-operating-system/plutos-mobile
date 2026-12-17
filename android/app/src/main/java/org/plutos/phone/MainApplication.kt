@@ -24,6 +24,8 @@ class MainApplication : Application(), ReactApplication {
   override fun onCreate() {
     super.onCreate()
     Notifications.createChannels(this)
+    // Firebase, only once the person has turned notifications on.
+    PushTokenModule.startIfWanted(this)
     loadReactNative(this)
   }
 }

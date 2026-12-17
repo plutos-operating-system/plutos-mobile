@@ -23,7 +23,7 @@ EXPECTED = {
     "android.permission.INTERNET": "the app: the relay",
     "android.permission.CAMERA": "the app: scanning the pairing code",
     "android.permission.POST_NOTIFICATIONS": "the app and Firebase Messaging: showing notifications (Android 13+)",
-    "android.permission.ACCESS_NETWORK_STATE": "Firebase Messaging; also the ML Kit code scanner, while the app has it",
+    "android.permission.ACCESS_NETWORK_STATE": "Firebase Messaging",
     "android.permission.WAKE_LOCK": "Firebase Messaging: handling a push while the phone sleeps",
     "com.google.android.c2dm.permission.RECEIVE": "Firebase Messaging: receiving pushes",
     "android.permission.USE_BIOMETRIC": "androidx.biometric: the approval prompt",

@@ -65,10 +65,9 @@ jobs:
       - run: ./gradlew assembleDebug
         working-directory: android
       # The permissions a release package asks for (the store plan's C7): a
-      # library update must not add one unnoticed. CI has no google-services.json,
-      # so this is the emulator release build, made without Firebase's settings
-      # (Firebase's libraries, and so its permissions, are the same).
-      - run: ./gradlew :app:processReleaseManifest -PplutosTestSigning
+      # library update must not add one unnoticed. (CI has no google-services.json;
+      # Firebase's libraries, and so the permissions, are the same without it.)
+      - run: ./gradlew :app:processReleaseManifest
         working-directory: android
       - run: python3 scripts/android-permissions.py "$(find android/app/build/intermediates -path '*merged_manifests/release/*' -name AndroidManifest.xml | head -n 1)"
 

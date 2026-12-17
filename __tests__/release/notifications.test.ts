@@ -50,9 +50,12 @@ describe("Android", () => {
     expect(metaData("com.google.firebase.messaging.default_notification_icon")).toBe("@drawable/ic_notification");
   });
 
-  it("doesn't contact Firebase until the app asks for an address", () => {
+  it("doesn't start Firebase until the app asks for an address, and then only to deliver", () => {
+    expect(manifest).toMatch(/android:name="com\.google\.firebase\.provider\.FirebaseInitProvider"[^>]*tools:node="remove"/);
     expect(metaData("firebase_messaging_auto_init_enabled")).toBe("false");
+    expect(metaData("firebase_messaging_notification_delegation_enabled")).toBe("false");
     expect(metaData("delivery_metrics_exported_to_big_query_enabled")).toBe("false");
+    expect(text("android/app/src/main/java/org/plutos/phone/MainApplication.kt")).toContain("PushTokenModule.startIfWanted(this)");
   });
 
   it("makes the channel before anything can arrive", () => {
@@ -82,22 +85,8 @@ describe("iPhone", () => {
 describe("Firebase's settings", () => {
   const tracked = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" }).split("\n");
 
-  it("are never committed for real: the only tracked file is the placeholder", () => {
-    expect(tracked.filter((f) => /(^|\/)(google-services\.json|GoogleService-Info\.plist)$/.test(f))).toEqual([
-      "android/app/src/debug/google-services.json",
-    ]);
-  });
-
-  it("the placeholder is plainly not real, and the app knows it", () => {
-    const json = JSON.parse(text("android/app/src/debug/google-services.json"));
-    expect(json.project_info.project_id).toBe("plutos-placeholder-not-real");
-    expect(json.project_info.project_number).toMatch(/^0+$/);
-    expect(json.client).toHaveLength(1);
-    expect(json.client[0].client_info.mobilesdk_app_id).toBe("1:000000000000:android:0000000000000000");
-    expect(json.client[0].api_key).toEqual([{ current_key: "PLACEHOLDER-not-a-real-key" }]);
-    expect(text("android/app/src/main/java/org/plutos/phone/PushTokenModule.kt")).toContain(
-      'const val PLACEHOLDER_PROJECT = "plutos-placeholder-not-real"',
-    );
+  it("are never committed, not even a placeholder", () => {
+    expect(tracked.filter((f) => /(^|\/)(google-services\.json|GoogleService-Info\.plist)$/.test(f))).toEqual([]);
   });
 
   it("the real file's place is ignored by git", () => {
@@ -106,5 +95,9 @@ describe("Firebase's settings", () => {
       encoding: "utf8",
     });
     expect(ignored.trim().split("\n")).toHaveLength(2);
+  });
+
+  it("a build without them has no Firebase, and a store build stops", () => {
+    expect(text("android/app/build.gradle")).toMatch(/if \(!file\("google-services\.json"\)\.exists\(\) && !hasUploadKey\) \{\s*googleServices \{ missingGoogleServicesStrategy = [\w.]+\.WARN \}/);
   });
 });

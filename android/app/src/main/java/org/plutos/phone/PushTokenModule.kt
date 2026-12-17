@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -16,18 +17,27 @@ import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailabilityLight
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The phone's push address on Android: a Firebase Cloud Messaging registration,
  * and the permission to show notifications (POST_NOTIFICATIONS, Android 13+).
  *
- * The address is fetched fresh every time and never kept here or logged. FCM's
- * automatic start is off in the manifest, so the app talks to Firebase only when
- * JS asks for an address (after the person turns notifications on).
+ * Firebase is used only to deliver notifications, and it doesn't start until the
+ * person wants notifications: the manifest removes Firebase's own start-up
+ * provider, and Firebase starts here, on the first token() call. After that,
+ * MainApplication starts it at each launch (startIfWanted), so a push that
+ * arrives while the app is closed can be shown. remove() stops that again.
+ *
+ * The address is fetched fresh every time and never kept here or logged.
  *
  * JS reaches it as NativeModules.PushToken (see src/native/pushToken.ts). token()
- * rejects with exactly E_UNSUPPORTED (no Google Play services, or a build with
- * the placeholder Firebase project) or E_OTHER.
+ * rejects with exactly E_UNSUPPORTED (no Google Play services, or a build
+ * without the real google-services.json) or E_OTHER.
+ *
+ * For A3: there is no FirebaseMessagingService of the app's own, so a push that
+ * arrives while the app is open is not shown. That is right while the computer
+ * doesn't push to a phone that said it is visible; add one if that changes.
  */
 class PushTokenModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
 
@@ -38,7 +48,11 @@ class PushTokenModule(context: ReactApplicationContext) : ReactContextBaseJavaMo
     promise.resolve(currentPermission())
   }
 
-  /** Shows the system prompt (Android 13+) if the person hasn't refused it for good. */
+  /**
+   * Shows the system prompt (Android 13+) if the person hasn't refused it for good.
+   * Always settles: from the prompt's answer, or, if the screen goes away or
+   * another request takes the activity's one listener, from the state after.
+   */
   @ReactMethod
   fun request(promise: Promise) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || hasPostPermission()) {
@@ -50,16 +64,40 @@ class PushTokenModule(context: ReactApplicationContext) : ReactContextBaseJavaMo
       promise.resolve(currentPermission())
       return
     }
+
+    val settled = AtomicBoolean(false)
+    var watch: LifecycleEventListener? = null
+    fun settle() {
+      if (!settled.compareAndSet(false, true)) return
+      watch?.let { reactApplicationContext.removeLifecycleEventListener(it) }
+      promise.resolve(currentPermission())
+    }
+    watch =
+        object : LifecycleEventListener {
+          // The prompt's answer comes before the screen is back; give it a moment.
+          override fun onHostResume() {
+            UiThreadUtil.runOnUiThread({ settle() }, SETTLE_AFTER_RESUME_MS)
+          }
+
+          override fun onHostPause() {}
+
+          override fun onHostDestroy() {
+            settle()
+          }
+        }
+    reactApplicationContext.addLifecycleEventListener(watch)
+    UiThreadUtil.runOnUiThread({ settle() }, GIVE_UP_MS)
+
     UiThreadUtil.runOnUiThread {
       try {
-        prefs().edit().putBoolean(ASKED, true).apply()
+        prefs(reactApplicationContext).edit().putBoolean(ASKED, true).apply()
         activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE) { code, _, _ ->
           if (code != REQUEST_CODE) return@requestPermissions false
-          promise.resolve(currentPermission())
+          settle()
           true
         }
       } catch (e: Exception) {
-        promise.resolve(currentPermission())
+        settle()
       }
     }
   }
@@ -68,13 +106,19 @@ class PushTokenModule(context: ReactApplicationContext) : ReactContextBaseJavaMo
   fun token(promise: Promise) {
     val messaging =
         try {
-          if (!hasPlayServices() || isPlaceholderProject()) {
+          if (!hasPlayServices()) {
             promise.reject(E_UNSUPPORTED, "This phone can't get notifications.")
+            return
+          }
+          // From here on Firebase also starts at each launch, until remove().
+          prefs(reactApplicationContext).edit().putBoolean(WANTED, true).apply()
+          if (start(reactApplicationContext) == null) {
+            prefs(reactApplicationContext).edit().remove(WANTED).apply()
+            promise.reject(E_UNSUPPORTED, "This build has no Firebase project.")
             return
           }
           FirebaseMessaging.getInstance()
         } catch (e: Exception) {
-          // No Firebase project in this build at all.
           promise.reject(E_UNSUPPORTED, "This phone can't get notifications.")
           return
         }
@@ -88,20 +132,30 @@ class PushTokenModule(context: ReactApplicationContext) : ReactContextBaseJavaMo
     }
   }
 
-  /** Deletes the address at Google, so a push to it fails from now on. */
+  /**
+   * Deletes the address at Google, so a push to it fails from now on, and stops
+   * Firebase starting at launch. A2 calls it when this phone is removed.
+   */
   @ReactMethod
   fun remove(promise: Promise) {
+    val forget = { prefs(reactApplicationContext).edit().remove(WANTED).apply() }
     try {
-      if (!hasPlayServices() || isPlaceholderProject()) {
+      if (!prefs(reactApplicationContext).getBoolean(WANTED, false) || start(reactApplicationContext) == null) {
+        forget()
         promise.resolve(null)
         return
       }
-      FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { promise.resolve(null) }
+      FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener {
+        forget()
+        promise.resolve(null)
+      }
     } catch (e: Exception) {
+      forget()
       promise.resolve(null)
     }
   }
 
+  /** Clears the app's notifications that are showing. A3 calls it when the app opens. */
   @ReactMethod
   fun clearShown(promise: Promise) {
     try {
@@ -122,7 +176,7 @@ class PushTokenModule(context: ReactApplicationContext) : ReactContextBaseJavaMo
     }
     // Before Android 13 notifications are on unless the person turned them off.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return DENIED
-    return if (prefs().getBoolean(ASKED, false)) DENIED else UNDETERMINED
+    return if (prefs(reactApplicationContext).getBoolean(ASKED, false)) DENIED else UNDETERMINED
   }
 
   private fun hasPostPermission(): Boolean =
@@ -133,12 +187,6 @@ class PushTokenModule(context: ReactApplicationContext) : ReactContextBaseJavaMo
       GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(reactApplicationContext) ==
           ConnectionResult.SUCCESS
 
-  /** Debug builds without the real google-services.json use a made-up project; don't send it to Google. */
-  private fun isPlaceholderProject(): Boolean =
-      FirebaseApp.getInstance().options.projectId == PLACEHOLDER_PROJECT
-
-  private fun prefs() = reactApplicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
   companion object {
     const val NAME = "PushToken"
     private const val E_UNSUPPORTED = "E_UNSUPPORTED"
@@ -147,9 +195,29 @@ class PushTokenModule(context: ReactApplicationContext) : ReactContextBaseJavaMo
     private const val DENIED = "denied"
     private const val UNDETERMINED = "undetermined"
     private const val REQUEST_CODE = 0x504c
+    private const val SETTLE_AFTER_RESUME_MS = 1_000L
+    private const val GIVE_UP_MS = 120_000L
     private const val PREFS = "org.plutos.phone.notifications"
     private const val ASKED = "asked"
-    /** The project_id in android/app/src/debug/google-services.json. */
-    const val PLACEHOLDER_PROJECT = "plutos-placeholder-not-real"
+    /** The person asked for an address and hasn't been removed since. */
+    private const val WANTED = "wanted"
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /**
+     * Starts Firebase, once. Null when this build has no google-services.json
+     * (debug builds without the real file).
+     */
+    private fun start(context: Context): FirebaseApp? =
+        FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context)
+
+    /** At launch (MainApplication): start Firebase only if the person wants notifications. */
+    fun startIfWanted(context: Context) {
+      try {
+        if (prefs(context).getBoolean(WANTED, false)) start(context)
+      } catch (e: Exception) {
+        // Without Firebase the app works; it just gets no pushes.
+      }
+    }
   }
 }

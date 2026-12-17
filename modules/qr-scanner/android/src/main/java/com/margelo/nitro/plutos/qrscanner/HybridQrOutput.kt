@@ -1,5 +1,6 @@
 package com.margelo.nitro.plutos.qrscanner
 
+import android.util.Log
 import android.util.Size
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -40,6 +41,7 @@ class HybridQrOutput(
   private val decoder = QrDecoder()
   private var luma = ByteArray(0)
   private var lastText: String? = null
+  private var loggedFailure = false
 
   override fun createUseCase(
     mirrorMode: MirrorMode,
@@ -87,10 +89,20 @@ class HybridQrOutput(
       if (text == lastText) return
       lastText = text
       onCode(text)
-    } catch (e: Throwable) {
-      // A frame that can't be read is skipped; the next one is tried.
+    } catch (e: Exception) {
+      // A frame that can't be read is skipped; the next one is tried. The
+      // first failure leaves a trace with the error's type only, never the
+      // frame or its text.
+      if (!loggedFailure) {
+        loggedFailure = true
+        Log.w(TAG, "A camera frame couldn't be read: ${e.javaClass.name}")
+      }
     } finally {
       image.close()
     }
+  }
+
+  private companion object {
+    const val TAG = "PlutosQrScanner"
   }
 }

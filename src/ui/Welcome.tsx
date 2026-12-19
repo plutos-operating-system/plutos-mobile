@@ -51,11 +51,11 @@ export function Welcome({ app, state, onScan }: { app: App; state: AppState; onS
 
 const s = StyleSheet.create({
   mark: { marginBottom: 6 },
-  lede: { color: color.grey, maxWidth: 360 },
+  lede: { color: color.quiet, maxWidth: 360 },
   how: { gap: 14, alignSelf: "stretch" },
   step: { flexDirection: "row", gap: space.m, alignItems: "flex-start" },
-  num: { width: 30, height: 30, borderRadius: 15, backgroundColor: color.moon, alignItems: "center", justifyContent: "center" },
-  numText: { fontFamily: font.heading, fontSize: 13, lineHeight: 16, color: color.rustLight },
+  num: { width: 30, height: 30, borderRadius: 15, backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
+  numText: { fontFamily: font.heading, fontSize: 13, lineHeight: 16, color: color.primary },
   stepText: { flex: 1, paddingTop: 3 },
   actions: { alignSelf: "stretch", gap: 10, marginTop: 6 },
 });

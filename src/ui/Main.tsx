@@ -117,7 +117,7 @@ function TabBar({ app, state }: Props) {
           >
             {on && <View style={s.tabMark} />}
             <View>
-              <Icon size={24} color={on ? color.ice : color.grey} />
+              <Icon size={24} color={on ? color.text : color.quiet} />
               {count > 0 && (
                 <View style={s.badge}>
                   <Text style={s.badgeText} maxFontSizeMultiplier={1.3}>
@@ -206,26 +206,26 @@ export function Main({ app, state }: Props) {
 }
 
 const s = StyleSheet.create({
-  app: { flex: 1, backgroundColor: color.boot },
+  app: { flex: 1, backgroundColor: color.ground },
   top: { flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.l, paddingBottom: 10 },
   topName: { flex: 1, minWidth: 0 },
   computer: { fontFamily: font.semibold, letterSpacing: -0.16 },
   status: { flexDirection: "row", alignItems: "center", gap: 7 },
   pipBox: { width: 8, height: 8 },
-  pip: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.grey },
-  pipLive: { backgroundColor: color.haze },
-  pipGlow: { ...StyleSheet.absoluteFill, borderRadius: 4, backgroundColor: color.haze },
+  pip: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.quiet },
+  pipLive: { backgroundColor: color.accent },
+  pipGlow: { ...StyleSheet.absoluteFill, borderRadius: 4, backgroundColor: color.accent },
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  iconBtnPressed: { backgroundColor: color.moon },
+  iconBtnPressed: { backgroundColor: color.surface },
   dots: { gap: 3, alignItems: "center" },
-  dotSmall: { width: 4, height: 4, borderRadius: 2, backgroundColor: color.grey },
+  dotSmall: { width: 4, height: 4, borderRadius: 2, backgroundColor: color.quiet },
   sheet: {
     gap: space.m,
     marginHorizontal: space.m,
     marginBottom: space.s,
     padding: space.l,
     borderRadius: 18,
-    backgroundColor: color.moon,
+    backgroundColor: color.surface,
     borderWidth: 1,
     borderColor: color.line,
     shadowColor: "#000",
@@ -235,16 +235,16 @@ const s = StyleSheet.create({
     elevation: 12,
   },
   strong: { fontFamily: font.semibold },
-  banner: { gap: 10, marginHorizontal: space.l, marginBottom: 6, paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: color.moon },
+  banner: { gap: 10, marginHorizontal: space.l, marginBottom: 6, paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: color.surface },
   bannerBad: { backgroundColor: color.badFill },
   bad: { color: color.bad },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" },
   content: { flex: 1, minHeight: 0 },
   tabs: { flexDirection: "row", backgroundColor: color.raise, borderTopWidth: 1, borderTopColor: color.line },
   tab: { flex: 1, alignItems: "center", gap: 3, paddingTop: 10, paddingBottom: 9, minHeight: 56 },
-  tabMark: { position: "absolute", top: -1, width: 30, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, backgroundColor: color.rustLight },
-  tabLabel: { ...type.caption, fontFamily: font.medium, color: color.grey },
-  tabLabelOn: { color: color.ice },
+  tabMark: { position: "absolute", top: -1, width: 30, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, backgroundColor: color.primary },
+  tabLabel: { ...type.caption, fontFamily: font.medium, color: color.quiet },
+  tabLabelOn: { color: color.text },
   badge: {
     position: "absolute",
     top: -6,
@@ -253,9 +253,9 @@ const s = StyleSheet.create({
     minHeight: 18,
     paddingHorizontal: 5,
     borderRadius: 9,
-    backgroundColor: color.rustLight,
+    backgroundColor: color.primary,
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { fontFamily: font.bold, fontSize: 11, lineHeight: 14, color: color.boot },
+  badgeText: { fontFamily: font.bold, fontSize: 11, lineHeight: 14, color: color.ground },
 });

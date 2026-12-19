@@ -52,5 +52,5 @@ export function Root({ app, onScan }: { app: App; onScan?: () => void }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: color.boot },
+  fill: { flex: 1, backgroundColor: color.ground },
 });

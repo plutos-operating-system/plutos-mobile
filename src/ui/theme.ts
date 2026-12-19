@@ -1,36 +1,37 @@
-// The Heart brand on the phone: the tokens of desktop/ui/src/lib/tokens.css,
-// with the phone web app's (#56) dark surfaces. Dark always: this is the app
-// people open in bed to check a task.
+// The blue look on the phone: the desktop's brand (blue #1F4FC4, light blue
+// #8FB0FF on dark, mint #7BDCC0 for done and connected) on navy surfaces, as
+// in the "Phone app" design. Dark always: this is the app people open in bed
+// to check a task.
 //
-// Rust (#8E3B22) is only ever a fill under ice text, never text or a line on
-// a dark surface (1.9:1); light rust and haze carry the accents. Contrast on
-// boot black: ice 14.9:1, grey 7.4:1, haze 10.3:1, light rust 6.6:1, bad
-// 9.1:1; on moon: ice 11.3:1, grey 5.6:1, haze 7.9:1, light rust 5.0:1, bad
-// 6.9:1; boot black on light rust 6.6:1 (a primary button) and on haze
-// 10.3:1; ice on rust 6.1:1 (your message). All meet WCAG AA.
+// Contrast on ground (#131A2A): text 15.2:1, quiet 9.4:1, accent 10.6:1,
+// primary 8.1:1, bad 7.8:1. On surface (#1C2436): text 13.6:1, quiet 8.4:1,
+// accent 9.5:1, primary 7.2:1, bad 7.0:1. Ground on primary 8.1:1 (a primary
+// button); text on brand 6.2:1 (your message). All meet WCAG AA.
 
 export const color = {
-  rust: "#8E3B22",
-  rustLight: "#C98E62",
-  rustDeep: "#6B2A17",
-  ice: "#F4E6D2",
-  haze: "#8CCBEA",
-  moon: "#2E2B33",
-  boot: "#16141A",
-  /** The tab bar: one step up from boot black. */
-  raise: "#1E1C23",
-  grey: "#A8A2AF",
-  /** Hairlines on dark: ice at 10%. */
-  line: "rgba(244, 230, 210, 0.1)",
-  lineStrong: "rgba(244, 230, 210, 0.3)",
-  bad: "#F0A58A",
-  badFill: "rgba(240, 165, 138, 0.12)",
-  badLine: "rgba(240, 165, 138, 0.35)",
-  hazeFill: "rgba(140, 203, 234, 0.14)",
-  cloudFill: "#4A3326",
-  cloudText: "#F0C9A6",
-  /** Placeholders use grey too: #56's dimmer #8A8492 is 3.8:1 on moon, under AA. */
-  placeholder: "#A8A2AF",
+  /** The brand blue: your message and the app's mark. Never text on dark. */
+  brand: "#1F4FC4",
+  /** Light blue: the primary button, the send key and the chosen tab's mark. */
+  primary: "#8FB0FF",
+  brandDeep: "#183E9C",
+  text: "#EAF0FC",
+  /** Mint: done, connected, working and "on this computer". */
+  accent: "#7BDCC0",
+  surface: "#1C2436",
+  ground: "#131A2A",
+  /** The tab bar: the same step up as a card. */
+  raise: "#1C2436",
+  quiet: "#B4BFD6",
+  /** Hairlines on dark: text at 10%. */
+  line: "rgba(234, 240, 252, 0.1)",
+  lineStrong: "rgba(234, 240, 252, 0.3)",
+  bad: "#FF8E88",
+  badFill: "rgba(255, 142, 136, 0.12)",
+  badLine: "rgba(255, 142, 136, 0.35)",
+  accentFill: "rgba(123, 220, 192, 0.14)",
+  cloudFill: "#24346B",
+  cloudText: "#8FB0FF",
+  placeholder: "#B4BFD6",
 } as const;
 
 /** One file per weight (see scripts/fonts.py): React Native picks fonts by name. */

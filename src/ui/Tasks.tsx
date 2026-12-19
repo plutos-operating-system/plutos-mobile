@@ -19,7 +19,7 @@ function Step({ text, done, now, last }: { text: string; done: boolean; now: boo
     >
       {!last && <View style={s.rail} />}
       <View style={[s.dot, done && s.dotDone, now && s.dotNow]}>
-        {done && <IconCheck size={14} color={color.boot} />}
+        {done && <IconCheck size={14} color={color.ground} />}
         {now && <Animated.View style={[s.dotGlow, { opacity: breath.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0.2] }) }]} />}
       </View>
       <T style={[s.stepText, done && s.stepTextDone]}>{text}</T>
@@ -128,8 +128,8 @@ export function Tasks({ app, state }: { app: App; state: AppState }) {
             onChangeText={setText}
             placeholder={live ? "Ask Plutos to do something" : "Waiting for your computer…"}
             placeholderTextColor={color.placeholder}
-            selectionColor={color.haze}
-            cursorColor={color.haze}
+            selectionColor={color.accent}
+            cursorColor={color.accent}
             multiline
             maxLength={4000}
             accessibilityLabel="Task"
@@ -161,7 +161,7 @@ export function Tasks({ app, state }: { app: App; state: AppState }) {
               disabled={!ready}
               onPress={send}
             >
-              <IconSend color={color.boot} size={22} />
+              <IconSend color={color.ground} size={22} />
             </Pressable>
           </View>
         </View>
@@ -180,7 +180,7 @@ const s = StyleSheet.create({
   flex: { flex: 1 },
   tasks: { flex: 1 },
   thread: { flexGrow: 1, paddingTop: space.s, paddingHorizontal: space.l, paddingBottom: space.l, gap: space.xl },
-  grey: { color: color.grey },
+  grey: { color: color.quiet },
   bad: { color: color.bad },
   pressed: { transform: [{ scale: 0.96 }], opacity: 0.9 },
   empty: { marginVertical: "auto", gap: 10, paddingHorizontal: 6, alignItems: "flex-start" },
@@ -193,26 +193,26 @@ const s = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: color.line,
-    backgroundColor: color.moon,
+    backgroundColor: color.surface,
   },
   task: { gap: space.m },
-  me: { alignSelf: "flex-end", maxWidth: "86%", paddingVertical: 11, paddingHorizontal: space.l, borderRadius: 20, borderBottomRightRadius: 6, backgroundColor: color.rust },
-  meText: { color: color.ice },
+  me: { alignSelf: "flex-end", maxWidth: "86%", paddingVertical: 11, paddingHorizontal: space.l, borderRadius: 20, borderBottomRightRadius: 6, backgroundColor: color.brand },
+  meText: { color: color.text },
   reply: { gap: 10, alignItems: "flex-start", maxWidth: "94%" },
   // The steps take the reply's full width, so a long sentence wraps beside its dot.
   steps: { alignSelf: "stretch" },
   step: { flexDirection: "row", gap: space.m, paddingBottom: 14 },
   stepLast: { paddingBottom: 2 },
-  rail: { position: "absolute", left: 10, top: 25, bottom: 2, width: 2, borderRadius: 1, backgroundColor: color.moon },
-  dot: { width: 22, height: 22, marginTop: 1, borderRadius: 11, borderWidth: 2, borderColor: color.moon, alignItems: "center", justifyContent: "center" },
-  dotDone: { backgroundColor: color.haze, borderColor: color.haze },
-  dotNow: { borderColor: color.haze },
-  dotGlow: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.haze },
+  rail: { position: "absolute", left: 10, top: 25, bottom: 2, width: 2, borderRadius: 1, backgroundColor: color.surface },
+  dot: { width: 22, height: 22, marginTop: 1, borderRadius: 11, borderWidth: 2, borderColor: color.surface, alignItems: "center", justifyContent: "center" },
+  dotDone: { backgroundColor: color.accent, borderColor: color.accent },
+  dotNow: { borderColor: color.accent },
+  dotGlow: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent },
   stepText: { flex: 1 },
-  stepTextDone: { color: color.grey },
+  stepTextDone: { color: color.quiet },
   thinking: { flexDirection: "row", alignItems: "center", gap: 10 },
-  thinkDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.haze },
-  result: { paddingVertical: space.m, paddingHorizontal: 14, borderRadius: radius.button, borderBottomLeftRadius: 6, backgroundColor: color.moon },
+  thinkDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent },
+  result: { paddingVertical: space.m, paddingHorizontal: 14, borderRadius: radius.button, borderBottomLeftRadius: 6, backgroundColor: color.surface },
   composer: {
     gap: space.s,
     marginHorizontal: space.m,
@@ -222,18 +222,18 @@ const s = StyleSheet.create({
     paddingLeft: space.l,
     paddingRight: space.m,
     borderRadius: radius.composer,
-    backgroundColor: color.moon,
+    backgroundColor: color.surface,
     borderWidth: 1,
     borderColor: color.line,
   },
-  input: { ...type.body, fontFamily: font.regular, color: color.ice, minHeight: 26, maxHeight: 140, padding: 0, textAlignVertical: "top" },
+  input: { ...type.body, fontFamily: font.regular, color: color.text, minHeight: 26, maxHeight: 140, padding: 0, textAlignVertical: "top" },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   toggle: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: 44, flexShrink: 1 },
-  knobTrack: { width: 36, height: 22, borderRadius: 11, backgroundColor: color.boot, borderWidth: 1, borderColor: "rgba(244, 230, 210, 0.25)", justifyContent: "center" },
+  knobTrack: { width: 36, height: 22, borderRadius: 11, backgroundColor: color.ground, borderWidth: 1, borderColor: "rgba(244, 230, 210, 0.25)", justifyContent: "center" },
   knobTrackOn: { backgroundColor: "rgba(140, 203, 234, 0.25)", borderColor: "transparent" },
-  knob: { width: 16, height: 16, borderRadius: 8, marginLeft: 2, backgroundColor: color.grey },
-  knobOn: { marginLeft: 16, backgroundColor: color.haze },
-  send: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.rustLight, alignItems: "center", justifyContent: "center" },
+  knob: { width: 16, height: 16, borderRadius: 8, marginLeft: 2, backgroundColor: color.quiet },
+  knobOn: { marginLeft: 16, backgroundColor: color.accent },
+  send: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.primary, alignItems: "center", justifyContent: "center" },
   sendOff: { opacity: 0.35 },
-  off: { marginHorizontal: space.l, marginBottom: 14, paddingVertical: space.m, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: color.moon },
+  off: { marginHorizontal: space.l, marginBottom: 14, paddingVertical: space.m, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: color.surface },
 });

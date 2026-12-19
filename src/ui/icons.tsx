@@ -6,7 +6,7 @@ import { color } from "./theme";
 
 type P = { size?: number; color?: string };
 
-function Line({ size = 24, color: c = color.ice, width = 1.75, children }: P & { width?: number; children: React.ReactNode }) {
+function Line({ size = 24, color: c = color.text, width = 1.75, children }: P & { width?: number; children: React.ReactNode }) {
   return (
     <Svg
       width={size}
@@ -48,7 +48,7 @@ export const IconSend = (p: P) => (
     <Path d="M12 19V5.5M6 11l6-6 6 6" />
   </Line>
 );
-export const IconStop = ({ size = 24, color: c = color.ice }: P) => (
+export const IconStop = ({ size = 24, color: c = color.text }: P) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false} importantForAccessibility="no-hide-descendants">
     <Rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill={c} />
   </Svg>
@@ -70,7 +70,7 @@ export const IconWarn = (p: P) => (
   </Line>
 );
 
-/** The Plutos mark: the heart-shaped p, in the brand's ice on rust. */
+/** The Plutos mark: the heart-shaped p, light on the brand blue, with its mint dot. */
 export function Mark({ size = 28, dim = false }: { size?: number; dim?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" opacity={dim ? 0.45 : 1} accessible={false} importantForAccessibility="no-hide-descendants">
@@ -80,13 +80,13 @@ export function Mark({ size = 28, dim = false }: { size?: number; dim?: boolean 
           <Path transform="translate(60 45) rotate(-8) scale(1.12)" d="M0 10C-14 0-14-12-6-12-2-12 0-9 0-7 0-9 2-12 6-12 14-12 14 0 0 10Z" fill="#000" />
         </Mask>
       </Defs>
-      <Rect width="100" height="100" rx="26" fill={dim ? color.moon : color.rust} />
+      <Rect width="100" height="100" rx="26" fill={dim ? color.surface : color.brand} />
       <G transform="translate(20 20) scale(.6)">
-        <G fill={dim ? color.grey : color.ice} mask="url(#plutos-mark-hole)">
+        <G fill={dim ? color.quiet : color.text} mask="url(#plutos-mark-hole)">
           <Rect x="16" y="13" width="24" height="84" rx="12" />
           <Circle cx="60" cy="45" r="32" />
         </G>
-        <Circle cx="92" cy="9" r="7.5" fill={dim ? color.grey : color.haze} />
+        <Circle cx="92" cy="9" r="7.5" fill={dim ? color.quiet : color.accent} />
       </G>
     </Svg>
   );

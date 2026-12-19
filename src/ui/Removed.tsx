@@ -22,6 +22,6 @@ export function Removed({ app, state }: { app: App; state: AppState }) {
 
 const s = StyleSheet.create({
   mark: { marginBottom: 6 },
-  lede: { color: color.grey, maxWidth: 360 },
+  lede: { color: color.quiet, maxWidth: 360 },
   stretch: { alignSelf: "stretch" },
 });

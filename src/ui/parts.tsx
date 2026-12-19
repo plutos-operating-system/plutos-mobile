@@ -24,14 +24,14 @@ import { color, font, radius, space, type } from "./theme";
 type Variant = "body" | "small" | "footnote" | "caption" | "bootTitle" | "emptyTitle" | "cardTitle" | "label";
 
 const variants: Record<Variant, TextStyle> = {
-  body: { ...type.body, fontFamily: font.regular, color: color.ice },
-  small: { ...type.small, fontFamily: font.regular, color: color.ice },
-  footnote: { ...type.footnote, fontFamily: font.regular, color: color.grey },
-  caption: { ...type.caption, fontFamily: font.medium, color: color.grey },
-  bootTitle: { ...type.bootTitle, fontFamily: font.heading, color: color.ice },
-  emptyTitle: { ...type.title, fontFamily: font.headingMedium, color: color.ice },
-  cardTitle: { ...type.title, fontFamily: font.semibold, color: color.ice },
-  label: { ...type.small, fontFamily: font.medium, color: color.grey },
+  body: { ...type.body, fontFamily: font.regular, color: color.text },
+  small: { ...type.small, fontFamily: font.regular, color: color.text },
+  footnote: { ...type.footnote, fontFamily: font.regular, color: color.quiet },
+  caption: { ...type.caption, fontFamily: font.medium, color: color.quiet },
+  bootTitle: { ...type.bootTitle, fontFamily: font.heading, color: color.text },
+  emptyTitle: { ...type.title, fontFamily: font.headingMedium, color: color.text },
+  cardTitle: { ...type.title, fontFamily: font.semibold, color: color.text },
+  label: { ...type.small, fontFamily: font.medium, color: color.quiet },
 };
 
 export function T({ v = "body", style, ...rest }: TextProps & { v?: Variant }) {
@@ -53,11 +53,11 @@ export interface ButtonProps extends Omit<PressableProps, "children" | "style"> 
 }
 
 const ink: Record<Kind, string> = {
-  primary: color.boot,
-  outline: color.ice,
-  quiet: color.grey,
+  primary: color.ground,
+  outline: color.text,
+  quiet: color.quiet,
   danger: color.bad,
-  soft: color.ice,
+  soft: color.text,
 };
 
 export function Button({ label, a11y, kind = "quiet", small, icon: Icon, style, disabled, ...rest }: ButtonProps) {
@@ -100,7 +100,7 @@ const b = StyleSheet.create({
     borderColor: "transparent",
   },
   small: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.small, backgroundColor: "rgba(244, 230, 210, 0.08)" },
-  primary: { backgroundColor: color.rustLight },
+  primary: { backgroundColor: color.primary },
   outline: { borderColor: color.lineStrong },
   quiet: {},
   smallQuiet: { backgroundColor: "transparent" },
@@ -126,7 +126,7 @@ export function Notice({ children, bad, role }: { children: React.ReactNode; bad
 }
 
 const n = StyleSheet.create({
-  box: { flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: space.m, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: color.moon, alignSelf: "stretch" },
+  box: { flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: space.m, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: color.surface, alignSelf: "stretch" },
   bad: { backgroundColor: color.badFill },
   text: { flex: 1 },
 });
@@ -153,7 +153,7 @@ export function Page({ label, children }: { label: string; children: React.React
 }
 
 const p = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.boot },
+  page: { flex: 1, backgroundColor: color.ground },
   content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.xxl },
   column: { width: "100%", maxWidth: 480, alignSelf: "center", alignItems: "flex-start", gap: 18 },
 });

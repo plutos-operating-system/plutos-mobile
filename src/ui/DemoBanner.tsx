@@ -31,9 +31,9 @@ const s = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: space.s,
     borderRadius: radius.field,
-    backgroundColor: color.hazeFill,
+    backgroundColor: color.accentFill,
   },
   text: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.s },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.haze },
-  words: { color: color.haze, flexShrink: 1 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent },
+  words: { color: color.accent, flexShrink: 1 },
 });

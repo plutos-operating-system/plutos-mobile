@@ -35,8 +35,8 @@ export function Invite({ app, state }: Props) {
           accessibilityLabel="Name this phone"
           accessibilityLabelledBy="phone-name-label"
           placeholderTextColor={color.placeholder}
-          selectionColor={color.haze}
-          cursorColor={color.haze}
+          selectionColor={color.accent}
+          cursorColor={color.accent}
         />
         <T v="footnote">Your computer shows this name when the phone asks for something.</T>
         <Button kind="primary" label="Pair this phone" disabled={!state.phoneName.trim()} onPress={() => app.startPairing()} style={s.gapTop} />
@@ -122,7 +122,7 @@ export function PairFailed({ app, state }: Props) {
 
 const s = StyleSheet.create({
   mark: { marginBottom: 6 },
-  lede: { color: color.grey, maxWidth: 360 },
+  lede: { color: color.quiet, maxWidth: 360 },
   form: { alignSelf: "stretch", gap: 10 },
   gapTop: { marginTop: 6 },
   stretch: { alignSelf: "stretch" },
@@ -133,24 +133,24 @@ const s = StyleSheet.create({
     borderRadius: radius.field,
     borderWidth: 1,
     borderColor: color.line,
-    backgroundColor: color.moon,
-    color: color.ice,
+    backgroundColor: color.surface,
+    color: color.text,
     fontFamily: font.regular,
     ...type.body,
     lineHeight: undefined,
   },
   code: { flexDirection: "row", gap: 10, padding: 18, marginVertical: space.s, alignSelf: "center" },
-  ring: { ...StyleSheet.absoluteFill, borderRadius: 30, borderWidth: 1.5, borderColor: color.haze },
+  ring: { ...StyleSheet.absoluteFill, borderRadius: 30, borderWidth: 1.5, borderColor: color.accent },
   digit: {
     minWidth: 62,
     minHeight: 84,
     paddingHorizontal: 4,
     borderRadius: 18,
-    backgroundColor: color.moon,
+    backgroundColor: color.surface,
     borderWidth: 1,
     borderColor: color.line,
     alignItems: "center",
     justifyContent: "center",
   },
-  digitText: { fontFamily: font.headingBold, fontSize: 46, lineHeight: 54, color: color.ice, fontVariant: ["tabular-nums"] },
+  digitText: { fontFamily: font.headingBold, fontSize: 46, lineHeight: 54, color: color.text, fontVariant: ["tabular-nums"] },
 });

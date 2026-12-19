@@ -60,10 +60,10 @@ export function ScreenTab({ app, state }: { app: App; state: AppState }) {
 const s = StyleSheet.create({
   flex: { flex: 1 },
   content: { gap: space.m, paddingTop: space.s, paddingHorizontal: space.l, paddingBottom: space.l },
-  grey: { color: color.grey },
+  grey: { color: color.quiet },
   bad: { color: color.bad },
   center: { textAlign: "center" },
-  frame: { width: "100%", borderRadius: 18, backgroundColor: color.moon, borderWidth: 1, borderColor: color.line, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  frame: { width: "100%", borderRadius: 18, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   loading: { opacity: 0.55 },
   picture: { width: "100%", height: "100%" },
   empty: { alignItems: "center", gap: space.s, padding: 20 },

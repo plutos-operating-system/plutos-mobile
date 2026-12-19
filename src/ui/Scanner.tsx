@@ -129,7 +129,7 @@ export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
               value={link}
               onChangeText={setLink}
               placeholder="Paste a link"
-              placeholderTextColor={color.grey}
+              placeholderTextColor={color.quiet}
               accessibilityLabel="Paste a link"
               autoCapitalize="none"
               autoCorrect={false}
@@ -144,11 +144,11 @@ export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
 }
 
 const s = StyleSheet.create({
-  fill: { ...StyleSheet.absoluteFill, backgroundColor: color.boot },
+  fill: { ...StyleSheet.absoluteFill, backgroundColor: color.ground },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18, paddingHorizontal: space.xxl },
   msg: { textAlign: "center" },
   bar: { position: "absolute", left: 0, right: 0, bottom: 0, gap: 12, paddingHorizontal: space.xxl, backgroundColor: "rgba(0,0,0,0.45)" },
   hint: { textAlign: "center" },
   paste: { gap: 8 },
-  input: { minHeight: 48, borderRadius: radius.field, borderWidth: 1, borderColor: color.lineStrong, paddingHorizontal: 14, color: color.ice },
+  input: { minHeight: 48, borderRadius: radius.field, borderWidth: 1, borderColor: color.lineStrong, paddingHorizontal: 14, color: color.text },
 });

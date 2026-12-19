@@ -5,16 +5,15 @@ import { Scanner } from "../../src/ui/Scanner";
 import { fake } from "../../tests/ui/fixtures";
 
 // The camera is native; stand in for the pieces the scanner uses. iOS scans
-// with the camera's object output, Android with the barcode scanner output.
+// with the camera's object output, Android with the app's own QR reader.
 type Code = { value?: string };
-type Barcode = { rawValue?: string };
 const mockCam = {
   permission: { hasPermission: true, canRequestPermission: false, requestPermission: jest.fn(async () => true) },
   device: { id: "back" } as object | undefined,
   onScanned: undefined as undefined | ((o: Code[]) => void),
-  onBarcodes: undefined as undefined | ((b: Barcode[]) => void),
+  onQr: undefined as undefined | ((text: string) => void),
   objectOutput: jest.fn(),
-  barcodeOutput: jest.fn(),
+  qrOutput: jest.fn(),
   cameraFails: false,
 };
 jest.mock("react-native-vision-camera", () => {
@@ -30,8 +29,8 @@ jest.mock("react-native-vision-camera", () => {
     isScannedCode: (o: object) => "value" in o,
   };
 });
-jest.mock("react-native-vision-camera-barcode-scanner", () => ({
-  createBarcodeScannerOutput: (o: object) => mockCam.barcodeOutput(o),
+jest.mock("plutos-qr-scanner", () => ({
+  createQrOutput: (onCode: (text: string) => void) => mockCam.qrOutput(onCode),
 }));
 
 const notOnAndroid = () => {
@@ -56,14 +55,14 @@ beforeEach(() => {
   mockCam.device = { id: "back" };
   mockCam.cameraFails = false;
   mockCam.onScanned = undefined;
-  mockCam.onBarcodes = undefined;
+  mockCam.onQr = undefined;
   mockCam.objectOutput = jest.fn(() => ({
     setOnObjectsScannedCallback: (cb: (o: Code[]) => void) => {
       mockCam.onScanned = cb;
     },
   }));
-  mockCam.barcodeOutput = jest.fn((o: { onBarcodeScanned: (b: Barcode[]) => void }) => {
-    mockCam.onBarcodes = o.onBarcodeScanned;
+  mockCam.qrOutput = jest.fn((onCode: (text: string) => void) => {
+    mockCam.onQr = onCode;
     return {};
   });
 });
@@ -136,23 +135,24 @@ test("on iOS it scans with the camera's object output", async () => {
   const f = fake();
   await render(<Scanner app={f.app} onClose={() => {}} />);
   expect(mockCam.objectOutput).toHaveBeenCalledWith({ enabledObjectTypes: ["qr"] });
-  expect(mockCam.barcodeOutput).not.toHaveBeenCalled();
+  expect(mockCam.qrOutput).not.toHaveBeenCalled();
 });
 
-test("on Android it scans with the barcode scanner and uses the first code once", async () => {
+test("on Android it scans with the app's own QR reader and uses the first code once", async () => {
   onPlatform("android");
   mockCam.objectOutput = jest.fn(notOnAndroid);
   const f = fake();
   const onClose = jest.fn();
   await render(<Scanner app={f.app} onClose={onClose} />);
   expect(mockCam.objectOutput).not.toHaveBeenCalled();
-  expect(mockCam.barcodeOutput).toHaveBeenCalledWith(expect.objectContaining({ barcodeFormats: ["qr-code"] }));
+  expect(mockCam.qrOutput).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("camera")).toBeOnTheScreen();
   expect(screen.getByText("Point the camera at the code on your computer.")).toBeOnTheScreen();
   const link = "https://x/pair#abc";
   await act(async () => {
-    mockCam.onBarcodes?.([{}, { rawValue: link }, { rawValue: "https://x/pair#other" }]);
-    mockCam.onBarcodes?.([{ rawValue: link }]);
+    mockCam.onQr?.(link);
+    mockCam.onQr?.("https://x/pair#other");
+    mockCam.onQr?.(link);
   });
   expect(f.calls.useScannedLink).toHaveBeenCalledTimes(1);
   expect(f.calls.useScannedLink).toHaveBeenCalledWith(link);
@@ -164,7 +164,7 @@ test.each(["ios", "android"] as const)(
   async (os) => {
     onPlatform(os);
     mockCam.objectOutput = jest.fn(notOnAndroid);
-    mockCam.barcodeOutput = jest.fn(() => {
+    mockCam.qrOutput = jest.fn(() => {
       throw new Error("no scanner");
     });
     const restore = inRelease();
@@ -217,12 +217,11 @@ test("on Android a typed link stays while the camera runs and re-renders", async
   const view = await render(<Scanner app={f.app} onClose={onClose} />);
   await fireEvent.changeText(screen.getByLabelText("Paste a link"), "https://x/pair#abc");
   await act(async () => {
-    mockCam.onBarcodes?.([]);
-    mockCam.onBarcodes?.([{}]);
+    mockCam.onQr?.("");
   });
   await view.rerender(<Scanner app={f.app} onClose={() => onClose()} />);
   expect(screen.getByLabelText("Paste a link").props.value).toBe("https://x/pair#abc");
-  expect(mockCam.barcodeOutput).toHaveBeenCalledTimes(1);
+  expect(mockCam.qrOutput).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByRole("button", { name: "Use this link" }));
   expect(f.calls.useScannedLink).toHaveBeenCalledWith("https://x/pair#abc");
 });

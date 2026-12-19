@@ -29,12 +29,22 @@ appId: org.plutos.phone
     visible: "Pair this phone"
     timeout: 30000
 - tapOn: "Pair this phone"
-# The rig reads the code from the computer's side and allows it.
+# The rig reads the code from the computer's side and allows it. The task
+# field is found by its test id, the same on both phones (an iPhone doesn't
+# show the field's placeholder to Maestro).
 - extendedWaitUntil:
-    visible: "Ask Plutos to do something"
+    visible:
+      id: "task-field"
     timeout: 120000
-- tapOn: "Ask Plutos to do something"
+- tapOn:
+    id: "task-field"
 - inputText: "open the settings page"
+# Send turns on once the phone is connected and there is text.
+- extendedWaitUntil:
+    visible:
+      text: "Send task"
+      enabled: true
+    timeout: 120000
 - tapOn: "Send task"
 - extendedWaitUntil:
     visible: "Opening the settings page"

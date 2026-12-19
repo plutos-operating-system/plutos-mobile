@@ -3,6 +3,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, TextInput, View } from "re
 import type { App, AppState, Task } from "../state/app";
 import { IconCheck, IconSend, IconStop } from "./icons";
 import { Button, T } from "./parts";
+import { reportAnswer } from "./report";
 import { color, font, radius, space, type } from "./theme";
 import { useBreath } from "./useApp";
 
@@ -40,6 +41,8 @@ function Thinking() {
 function TaskBlock({ app, task, last }: { app: App; task: Task; last: boolean }) {
   const working = task.status === "working";
   const failed = task.status === "failed";
+  // The assistant's own final words can be reported (src/ui/report.ts).
+  const answer = task.result && (task.status === "done" || failed) ? task.result : null;
   return (
     <View style={s.task}>
       {task.mode === "computer" ? (
@@ -67,6 +70,17 @@ function TaskBlock({ app, task, last }: { app: App; task: Task; last: boolean })
             <T>Done.</T>
           </View>
         ) : null}
+        {answer && (
+          <Pressable
+            style={({ pressed }) => [s.report, pressed && s.reportPressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Report this answer"
+            onPress={() => reportAnswer(answer)}
+            hitSlop={4}
+          >
+            <T v="footnote">Report this answer</T>
+          </Pressable>
+        )}
         {working && last && (
           <Button small kind="quiet" label="Stop" icon={IconStop} onPress={() => app.stopTask()} />
         )}
@@ -133,6 +147,8 @@ export function Tasks({ app, state }: { app: App; state: AppState }) {
             multiline
             maxLength={4000}
             accessibilityLabel="Task"
+            // The same on both phones, for the end-to-end flows (e2e/).
+            testID="task-field"
             submitBehavior="submit"
             returnKeyType="send"
             onSubmitEditing={send}
@@ -213,6 +229,8 @@ const s = StyleSheet.create({
   thinking: { flexDirection: "row", alignItems: "center", gap: 10 },
   thinkDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.haze },
   result: { paddingVertical: space.m, paddingHorizontal: 14, borderRadius: radius.button, borderBottomLeftRadius: 6, backgroundColor: color.moon },
+  report: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
+  reportPressed: { opacity: 0.6 },
   composer: {
     gap: space.s,
     marginHorizontal: space.m,

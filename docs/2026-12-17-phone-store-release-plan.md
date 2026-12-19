@@ -40,18 +40,27 @@ Test tracks with invited people don't need the review, so they come first.
 | Demo mode is one tap from the first screen, needs no computer, account or network, and is labelled on every screen | `src/ui/Welcome.tsx`, `src/ui/DemoBanner.tsx` |
 | Screen reader labels, text that grows with the phone's setting, WCAG AA contrast | `src/ui/theme.ts`, `__tests__/ui/a11y.test.tsx` |
 
+### Decided by the founder on 17 December, and done
+
+| Decision | What changed | Where |
+|---|---|---|
+| D3: replace ML Kit | Android reads the QR code with the app's own reader: a camera output built on ZXing (`com.google.zxing:core`, plain Java, no dependencies, no network code). ML Kit, and with it Play services, Firebase and Google's data transport, is gone from the app. CI fails if any of them comes back. Pasting the link works as before | `modules/qr-scanner/`, `src/ui/Scanner.tsx`, `.github/workflows/ci.yml` (job `android`) |
+| D4: phones only | The iPhone project is iPhone only (`TARGETED_DEVICE_FAMILY = 1`); it still runs on an iPad in a phone-sized window. Android lists no screen sizes, so it neither claims tablets nor shuts them out | `ios/Plutos.xcodeproj/project.pbxproj`, `ios/Plutos/Info.plist`, `__tests__/release/native.test.ts` |
+| D6: "Report this answer" | Next to each final answer from the assistant. It opens the person's email app (or a web form) with an empty report; the answer is added only if the person chooses. Where it goes is one constant, `REPORT_ANSWER_TO` in `src/config.ts`, set to the founder's email address for reports (F10) | `src/ui/report.ts`, `src/ui/Tasks.tsx` |
+| The iPhone end-to-end flows | The task field has the test id `task-field` on both phones, and the flows find it by that, not by its placeholder, which an iPhone doesn't show to Maestro | `src/ui/Tasks.tsx`, `e2e/*.yaml` |
+
 ### Still to do
 
 | # | Task | Why | Needs |
 |---|---|---|---|
 | C1 | **A privacy policy link inside the app** | Apple: the policy must be linked "within the app in an easily accessible manner" ([5.1.1(i)](https://developer.apple.com/app-store/review/guidelines/#5.1.1)) | The page's address (F6) |
-| C2 | **Remove ML Kit from Android, or declare it.** The QR scanner's library sends device details, identifiers and performance data to Google for diagnostics ([ML Kit's own list](https://developers.google.com/ml-kit/android-data-disclosure)), and names no general way to turn that off | Otherwise the Google form must say the app collects data, and "nothing is collected" is untrue on Android | Decision D3 |
+| C2 | ~~Remove ML Kit from Android, or declare it.~~ **Done**: replaced by ZXing (see above). "Nothing is collected" now holds on Android too (`store/forms.md`) | | |
 | C3 | **A control for view-only phones on the desktop**, or drop the mode. The link service can hold a phone to looking only, but the desktop's Settings page only shows the level and can't change it. The app no longer says it can | The listing doesn't mention view-only until a person can choose it | The desktop's phone page |
-| C4 | **Release workflow** on a `mobile-v*` tag: build, sign, upload to TestFlight and Play internal testing. It must stop with a clear message when a secret is missing | The design's section 8 | F2, F3, F4 |
+| C4 | **Release workflow** on a `mobile-v*` tag: build, sign, upload to TestFlight and Play internal testing. It must stop with a clear message when a secret is missing, and run `PLUTOS_RELEASE=1 npx jest __tests__/release` first, which fails while "Report this answer" has nowhere to go (F10) | The design's section 8 | F2, F3, F4 |
 | C5 | **iPhone signing set-up**: team, distribution certificate, profile. The project has no team set | No upload without it | F2 |
 | C6 | **Real phones.** The fingerprint and Face ID prompts have never been tried on a real phone; emulators can't prove them | The approval is the heart of the app | A phone of each kind, and a Plutos PC |
-| C7 | **Check the final Android package again at each upload.** Checked on 17 December in an unsigned release build for real phones (arm64) and emulators (x86_64): every native library meets the [16 KB memory page rule](https://developer.android.com/guide/practices/page-sizes) that Play enforces from 1 February 2027. Permissions: internet, camera and fingerprint, plus network state from ML Kit. A permission for reading where an install came from, which a library brought in, is now removed | A library update can change both | Nothing |
-| C8 | **iPad.** The project says it supports iPad, so Apple asks for [13-inch iPad screenshots](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) and reviews it there | The app is only laid out for phones | Decision D4 |
+| C7 | **Check the final Android package again at each upload.** Checked on 17 December in an unsigned release build for real phones (arm64) and emulators (x86_64): every native library meets the [16 KB memory page rule](https://developer.android.com/guide/practices/page-sizes) that Play enforces from 1 February 2027. Permissions: internet, camera and fingerprint, plus network state (it came from ML Kit then; since ML Kit's removal it comes from CameraX's video part, through `androidx.media3`, and is a normal permission that sends nothing). A permission for reading where an install came from, which a library brought in, is now removed | A library update can change both | Nothing |
+| C8 | ~~iPad.~~ **Done**: iPhone only (see above), so Apple doesn't ask for iPad screenshots | | |
 | C9 | **Push notifications** (the design's section 7) | See section 2 | The relay, F5 |
 | C10 | **A light look.** The app is dark always, by design (`src/ui/theme.ts`) | No store asks for it | Founder's wish only |
 | C11 | **First TestFlight upload: read Apple's email.** The camera library contains microphone code the app never uses. Apple may ask for a microphone sentence for that alone | Don't add one unless Apple asks: the app doesn't use the microphone | F2 |
@@ -99,6 +108,7 @@ Also from the guidelines:
 | F7 | **The encryption questions** | See below |
 | F8 | **The store questionnaires**: age rating, audience, trader status in the EU, privacy forms | Suggested answers in `store/forms.md` |
 | F9 | **Pressing Submit**, in each store | Always by hand |
+| F10 | ~~Where "Report this answer" goes~~ **Done 17 December**: an email address from the founder, in `REPORT_ANSWER_TO` (`src/config.ts`), for reports only. The app's general contact and the privacy contact are still open | |
 
 ### The security review, in the project's own words
 
@@ -121,10 +131,10 @@ The United States has its own rules, including [a yearly report for some apps, d
 |---|---|---|---|
 | D1 | Kind of Google account | **Organization:** needs a company and a D-U-N-S number, and [shows the company's legal name, address and phone](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en). **Personal:** shows the founder's legal name and country, and needs [12 testers for 14 days in a row](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) before a public release | Organization, if a company will stand behind Plutos. Google describes it as the kind for [commercial or professional work](https://support.google.com/googleplay/android-developer/answer/13634885?hl=en). Its testing page names only personal accounts for the 12-tester rule |
 | D2 | Public release without push notifications | Wait for them, or release with the limit stated | Wait. Use the test tracks meanwhile |
-| D3 | ML Kit on Android | Replace it with a scanner that sends nothing, or keep it and declare what it sends | Replace it. "Nothing is collected" is worth more than the library |
-| D4 | iPad | Phone only (it still runs on an iPad, in a phone-sized window), or support it | Phone only for the first release |
+| D3 | ML Kit on Android | Replace it with a scanner that sends nothing, or keep it and declare what it sends | **Decided 17 December: replace it.** Done |
+| D4 | iPad | Phone only (it still runs on an iPad, in a phone-sized window), or support it | **Decided 17 December: phone only for the first release.** Done |
 | D5 | The name in the stores | "Plutos", or longer if it is taken. Only registering it will tell | Register early (F2) |
-| D6 | Does Google's AI rule apply? | [The policy](https://support.google.com/googleplay/android-developer/answer/14094294?hl=en) covers apps where "AI generated chatbot interaction is a central feature". Plutos shows an assistant's words, but the assistant runs on the person's computer | Ask Google during closed testing, or add a "Report this answer" link to be safe |
+| D6 | Does Google's AI rule apply? | [The policy](https://support.google.com/googleplay/android-developer/answer/14094294?hl=en) covers apps where "AI generated chatbot interaction is a central feature". Plutos shows an assistant's words, but the assistant runs on the person's computer | **Decided 17 December: add "Report this answer".** Done, with the founder's address (F10) |
 
 ## 6. Order of work
 
@@ -134,7 +144,7 @@ Each step waits only for what its last column names.
 |---|---|---|
 | 1 | Merge this branch | Nothing |
 | 2 | Decide D1 to D4. Start F1 (the reviewer may have a queue) and F3 (the identity check takes Google's time, not ours) | The founder |
-| 3 | C2, C8 | D3, D4 |
+| 3 | ~~C2, C8~~ Done | |
 | 4 | Relay server and domain; privacy and support pages. Then C1 | F5, F6 |
 | 5 | Signing and the release workflow, with C7 as one of its steps: C4, C5 | F2, F3, F4 |
 | 6 | **TestFlight, internal testers** (up to [100 people, no review by Apple](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview)) and **Play internal testing** (up to [100 people, ready within minutes](https://support.google.com/googleplay/android-developer/answer/9845334?hl=en)). The demo works here even before the relay does | Step 5, F7 |

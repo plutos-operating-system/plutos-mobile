@@ -1,0 +1,35 @@
+# The only Google data-capable libraries the Android app may contain (group:artifact),
+# checked by CI (job android) against the release app's libraries and by
+# __tests__/release/native.test.ts against the build files.
+#
+# Founder's decision, 17 December 2026: Firebase Messaging, only to deliver
+# notifications, and exactly what it brings (firebase-bom 35.3.0 ->
+# firebase-messaging 26.0.3). Everything else in these groups is refused:
+# ML Kit, Play services vision, barcode or code scanner, Firebase Analytics
+# and measurement, Crashlytics, Play Core, and anything new. A Firebase update
+# that brings another library fails CI until it is looked at and added here.
+#
+# Groups covered: com.google.mlkit, com.google.firebase, com.google.android.gms,
+# com.google.android.play, com.google.android.datatransport.
+
+com.google.firebase:firebase-bom
+com.google.firebase:firebase-messaging
+com.google.firebase:firebase-installations
+com.google.firebase:firebase-installations-interop
+com.google.firebase:firebase-iid-interop
+com.google.firebase:firebase-common
+com.google.firebase:firebase-components
+com.google.firebase:firebase-annotations
+com.google.firebase:firebase-datatransport
+com.google.firebase:firebase-encoders
+com.google.firebase:firebase-encoders-json
+com.google.firebase:firebase-encoders-proto
+com.google.firebase:firebase-measurement-connector
+com.google.android.gms:play-services-cloud-messaging
+com.google.android.gms:play-services-base
+com.google.android.gms:play-services-basement
+com.google.android.gms:play-services-tasks
+com.google.android.gms:play-services-stats
+com.google.android.datatransport:transport-api
+com.google.android.datatransport:transport-backend-cct
+com.google.android.datatransport:transport-runtime

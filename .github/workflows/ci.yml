@@ -62,8 +62,27 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: ./gradlew assembleDebug
+      # The QR reader's own tests (modules/qr-scanner), then the app.
+      - run: ./gradlew :plutos-qr-scanner:testDebugUnitTest assembleDebug
         working-directory: android
+      # Only the Google libraries in scripts/google-libraries-allowed.txt may be
+      # in the release app: Firebase Messaging for notifications and what it
+      # brings. ML Kit, Play services vision, Firebase Analytics, Crashlytics,
+      # Play Core and anything new fail here, even through another library.
+      - name: Only the allowed Google libraries in the release app
+        working-directory: android
+        run: |
+          ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/deps.txt"
+          grep -oE 'com\.google\.(mlkit|firebase|android\.gms|android\.play|android\.datatransport):[A-Za-z0-9._-]+' "$RUNNER_TEMP/deps.txt" | sort -u > "$RUNNER_TEMP/google.txt" || true
+          grep -vE '^\s*(#|$)' ../scripts/google-libraries-allowed.txt | sort -u > "$RUNNER_TEMP/allowed.txt"
+          extra="$(comm -23 "$RUNNER_TEMP/google.txt" "$RUNNER_TEMP/allowed.txt")"
+          if [ -n "$extra" ]; then
+            echo "$extra"
+            echo "::error::Google libraries not in scripts/google-libraries-allowed.txt are in the release app (above). The store forms depend on this list."
+            exit 1
+          fi
+          echo "Google libraries in the release app:"; cat "$RUNNER_TEMP/google.txt"
+          grep -q 'com.google.zxing:core' "$RUNNER_TEMP/deps.txt"
 
   ios:
     if: github.event_name == 'push' || github.event_name == 'pull_request'

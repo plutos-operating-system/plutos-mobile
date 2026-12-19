@@ -42,6 +42,7 @@ A plain React Native app (no Expo), with `ios/` and `android/` committed. App na
 | [`__tests__/`](__tests__/) | Unit and screen tests (Jest) |
 | [`tests/interop/`](tests/interop/) | The app's link code against the real `pikko-linkd` and the real relay |
 | [`e2e/`](e2e/) | Android emulator flows (Maestro): demo mode, and pairing with the real link |
+| [`modules/qr-scanner/`](modules/qr-scanner/) | Android's QR reader: a camera output that reads codes on the phone with ZXing and sends nothing anywhere |
 | [`android/`](android/), [`ios/`](ios/) | The native projects |
 | [`docs/`](docs/) | The app's design and implementation plan |
 

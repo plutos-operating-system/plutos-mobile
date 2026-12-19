@@ -65,6 +65,12 @@ jobs:
       # The QR reader's own tests (modules/qr-scanner), then the app.
       - run: ./gradlew :plutos-qr-scanner:testDebugUnitTest assembleDebug
         working-directory: android
+      # The permissions a release package asks for (the store plan's C7): a
+      # library update must not add one unnoticed. (CI has no google-services.json;
+      # Firebase's libraries, and so the permissions, are the same without it.)
+      - run: ./gradlew :app:processReleaseManifest
+        working-directory: android
+      - run: python3 scripts/android-permissions.py "$(find android/app/build/intermediates -path '*merged_manifests/release/*' -name AndroidManifest.xml | head -n 1)"
       # Only the Google libraries in scripts/google-libraries-allowed.txt may be
       # in the release app: Firebase Messaging for notifications and what it
       # brings. ML Kit, Play services vision, Firebase Analytics, Crashlytics,

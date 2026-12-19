@@ -67,9 +67,9 @@ describe("permissions", () => {
     }
   });
 
-  it("asks for the network and the camera only, on Android", () => {
+  it("asks for the network, the camera and notifications only, on Android", () => {
     const asked = [...manifest.matchAll(/uses-permission android:name="android\.permission\.(\w+)"/g)].map((m) => m[1]);
-    expect(asked).toEqual(["INTERNET", "CAMERA"]);
+    expect(asked).toEqual(["INTERNET", "CAMERA", "POST_NOTIFICATIONS"]);
   });
 
   it("drops the install-referrer permission a library brings", () =>

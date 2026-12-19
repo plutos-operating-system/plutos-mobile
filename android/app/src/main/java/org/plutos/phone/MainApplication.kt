@@ -16,12 +16,16 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           // The app's own native modules, which autolinking does not see.
           add(ApprovalKeyPackage())
+          add(PushTokenPackage())
         },
     )
   }
 
   override fun onCreate() {
     super.onCreate()
+    Notifications.createChannels(this)
+    // Firebase, only once the person has turned notifications on.
+    PushTokenModule.startIfWanted(this)
     loadReactNative(this)
   }
 }

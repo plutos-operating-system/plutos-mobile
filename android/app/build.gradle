@@ -1,6 +1,7 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
+apply plugin: "com.google.gms.google-services"
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -97,6 +98,17 @@ if (!hasUploadKey && uploadKey.values().any { it }) {
     throw new GradleException("Set all four PLUTOS_UPLOAD_* variables, or none.")
 }
 
+/**
+ * Firebase, only to deliver notifications on Android. Its settings for Plutos's
+ * project, google-services.json, go in android/app/ and are never committed (git
+ * ignores the file). Without it, a build is made with no Firebase project: the
+ * app works, and asking for a notification address answers "unsupported". A
+ * build with the upload key (one for a store) stops instead.
+ */
+if (!file("google-services.json").exists() && !hasUploadKey) {
+    googleServices { missingGoogleServicesStrategy = com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy.WARN }
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -143,6 +155,12 @@ dependencies {
     implementation("com.facebook.react:react-android")
     // BiometricPrompt for the approval key (ApprovalKeyModule.kt).
     implementation("androidx.biometric:biometric:1.1.0")
+    // The push address (PushTokenModule.kt). Firebase Messaging alone: no analytics.
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    // Used directly by PushTokenModule.kt (Firebase brings them, but not for compiling).
+    implementation("com.google.android.gms:play-services-basement:18.9.0")
+    implementation("com.google.android.gms:play-services-tasks:18.4.1")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

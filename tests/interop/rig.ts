@@ -84,13 +84,17 @@ export class Rig {
   private dir = "";
   private procs: ChildProcess[] = [];
   private controlPath = "";
+  private linkBin = "";
+  private linkd: ChildProcess | null = null;
+  private logFile?: string;
   log = "";
 
   /** logFile, if given, gets the link's own log as it is written (not buffered by jest). */
   static async start(opts: { logFile?: string } = {}): Promise<Rig> {
     const rig = new Rig();
+    rig.logFile = opts.logFile;
     const relayBin = relayBinary();
-    const linkBin = linkBinary();
+    rig.linkBin = linkBinary();
     rig.dir = mkdtempSync(join(tmpdir(), "plutos-interop-"));
     const port = await freePort();
     rig.relayUrl = `ws://127.0.0.1:${port}`;
@@ -100,27 +104,43 @@ export class Rig {
     rig.agentd = new FakeAgentd(join(rig.dir, "agentd.sock"));
     await rig.agentd.listen();
 
-    const cfg = join(rig.dir, "config");
-    mkdirSync(join(cfg, "pikko"), { recursive: true });
-    writeFileSync(join(cfg, "pikko", "phone-control-on"), "");
+    mkdirSync(join(rig.dir, "config", "pikko"), { recursive: true });
+    writeFileSync(join(rig.dir, "config", "pikko", "phone-control-on"), "");
     rig.controlPath = join(rig.dir, "link.sock");
-    const linkd = spawn(linkBin, ["--relay", rig.relayUrl, "--agentd-socket", rig.agentd.path, "--control-socket", rig.controlPath, "--name", "Test PC"], {
-      env: { ...process.env, XDG_CONFIG_HOME: cfg, PIKKO_LINK_SECRET_FILE: join(rig.dir, "secrets.json") },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    linkd.stderr?.on("data", (d) => {
-      rig.log += d;
-      if (opts.logFile) appendFileSync(opts.logFile, d);
-    });
-    rig.track(linkd);
-    await waitFor("the link's control socket", async () => (await rig.control({ cmd: "phones" })).ok === true);
-    // Let the link subscribe to agentd.
-    await waitFor("the link to subscribe", () => rig.agentd.seen.some((r) => r.type === "subscribe"));
+    await rig.startLink();
     return rig;
   }
 
   private track(p: ChildProcess) {
     this.procs.push(p);
+  }
+
+  /** Starts the link. It knows the phones it was paired with before. */
+  async startLink() {
+    const subscribed = () => this.agentd.seen.filter((r) => r.type === "subscribe").length;
+    const before = subscribed();
+    const linkd = spawn(this.linkBin, ["--relay", this.relayUrl, "--agentd-socket", this.agentd.path, "--control-socket", this.controlPath, "--name", "Test PC"], {
+      env: { ...process.env, XDG_CONFIG_HOME: join(this.dir, "config"), PIKKO_LINK_SECRET_FILE: join(this.dir, "secrets.json") },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    linkd.stderr?.on("data", (d) => {
+      this.log += d;
+      if (this.logFile) appendFileSync(this.logFile, d);
+    });
+    this.linkd = linkd;
+    this.track(linkd);
+    await waitFor("the link's control socket", async () => (await this.control({ cmd: "phones" })).ok === true);
+    // Let the link subscribe to agentd.
+    await waitFor("the link to subscribe", () => subscribed() > before);
+  }
+
+  /** Ends the link, as when the computer is shut down. */
+  async stopLink() {
+    const linkd = this.linkd;
+    if (!linkd || linkd.exitCode !== null || linkd.signalCode !== null) return;
+    const gone = new Promise((r) => linkd.once("exit", r));
+    linkd.kill("SIGTERM");
+    await gone;
   }
 
   /** The fragment of the pairing QR (starts a new pairing). */

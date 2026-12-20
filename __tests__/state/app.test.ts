@@ -1053,6 +1053,45 @@ describe("a connection that comes and goes", () => {
     expect(p.app.get().tasks).toMatchObject([{ status: "lost" }]);
     p.app.dispose();
   });
+  // Jest calls timers that are due at the same moment in the order they were made. Android calls them in any order: here, the last one first.
+  it("which of two timers comes first makes no difference to that", async () => {
+    const make = globalThis.setTimeout;
+    let n = 0;
+    const lastFirst = jest.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms = 0) => make(f, ms > 1_000 ? ms - ++n : ms)) as typeof setTimeout);
+    const p = await start(null);
+    await p.app.sendTask("x", "do");
+    back(p, {});
+    await after(3_200);
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks).toMatchObject([{ status: "lost" }]);
+    p.app.dispose();
+    lastFirst.mockRestore();
+  });
+  it.each([
+    ["its time is up without a word from the computer", false],
+    ["it went while this phone was asking who you are", true],
+  ])("when its question is gone because %s, the phone asks how the computer is", async (_name, asking) => {
+    const p = await start(null, computer((req) => (req.type === "subscribe" ? { ok: true, res: { type: "status", data: status() } } : nothing())));
+    await p.app.sendTask("x", "do");
+    if (asking) {
+      let finish!: () => void;
+      p.d.approvalKey.sign = () => new Promise((r) => (finish = () => r({ ok: false, error: "cancelled" })));
+      const answering = p.app.answer("start x", true);
+      await after(0);
+      back(p, {});
+      await after(10_000);
+      expect(p.app.get().questions).toMatchObject([{ busy: "approve" }]);
+      finish();
+      await answering;
+    } else {
+      p.d.clock.t += 10 * 60_000 + 6_000;
+      await after(1_000);
+    }
+    expect(p.app.get().questions).toEqual([]);
+    await after(10_000);
+    expect(p.app.get().tasks).toMatchObject([{ status: "lost" }]);
+    p.app.dispose();
+  });
   it("a yes whose answer got lost isn't the end of the job", async () => {
     const p = await start(null, (req) => (req.type === "approve" ? { ok: false, why: "Your computer didn't answer in time.", lost: true } : computer()(req)));
     await run(p, "x");
@@ -1355,6 +1394,28 @@ describe("a locked computer", () => {
     expect(p.app.get().questions[0]!.error).toBeUndefined();
     p.app.dispose();
   });
+  // Someone answered at the computer while this phone was away, and then locked it.
+  it("doesn't make the phone forget that it was away", async () => {
+    const p = await desk();
+    await p.app.sendTask("Put my bills in one folder", "ask");
+    p.pc.locked = true;
+    p.back();
+    await after(60_000);
+    expect(p.app.get().tasks).toMatchObject([{ status: "waiting" }]);
+    p.pc.locked = false;
+    await after(18_200);
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks).toMatchObject([{ status: "lost" }]);
+    // That is settled then: a question that goes while this phone listens is being worked on.
+    await p.app.sendTask("Put my bills in one folder", "ask");
+    p.pc.locked = true;
+    await p.app.answer("q9", true);
+    p.pc.locked = false;
+    await after(18_200);
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks.at(-1)).toMatchObject({ status: "working" });
+    p.app.dispose();
+  });
   it("isn't what a new computer, or the demo, starts with", async () => {
     const p = await desk();
     p.pc.locked = true;
@@ -1461,6 +1522,41 @@ describe("news that comes late", () => {
     expect(job(p)).toMatchObject({ status: "done", result: "Approved somewhere else, and Plutos did it." });
     p.app.dispose();
   });
+  it("the link's ten minutes say nothing about a change whose question was gone before they were over", async () => {
+    const p = await waiting(nothing);
+    p.ev().onState("offline");
+    p.live(2);
+    p.ev().onStatus?.({ protocol: 5 });
+    await after(3_100);
+    expect(job(p)).toMatchObject({ status: "lost" });
+    emit(p.app, closed("q9", "expired")); // someone said yes in the ninth minute, and it's still at it
+    expect(job(p)).toMatchObject({ status: "lost" });
+    expect(job(p).result).toBeUndefined();
+    emit(p.app, closed("q9", "approved"));
+    expect(job(p)).toMatchObject({ status: "done", result: "Approved somewhere else, and Plutos did it." });
+    p.app.dispose();
+  });
+  it("a no that nobody confirms isn't work that goes on", async () => {
+    const p = await waiting((req) => (req.type === "decline" ? slow : nothing()));
+    await p.app.answer("q9", false);
+    expect(p.app.get().questions).toEqual([]);
+    expect(job(p)).toMatchObject({ status: "lost" });
+    emit(p.app, closed("q9", "declined"));
+    expect(job(p)).toMatchObject({ status: "stopped", result: "The answer was no, so nothing was changed." });
+    p.app.dispose();
+  });
+  it.each([true, false])("an answer on a connection that turns out to be dead can be given again (yes: %s)", async (yes) => {
+    const p = await waiting((req) => {
+      if (req.type !== "approve" && req.type !== "decline") return nothing();
+      p.ev().onState("offline");
+      return { ok: false, why: "Your computer didn't answer in time.", lost: true };
+    });
+    await p.app.answer("q9", yes);
+    expect(p.app.get().questions).toMatchObject([{ id: "q9", error: "Your computer didn't answer in time." }]);
+    expect(p.app.get().questions[0]!.busy).toBeUndefined();
+    expect(job(p)).toMatchObject({ status: "waiting" });
+    p.app.dispose();
+  });
   // That the question wasn't sent again says less than the computer's own word.
   it("what came while this phone was answering isn't replaced by a guess", async () => {
     let answer!: (r: Reply) => void;
@@ -1539,6 +1635,23 @@ describe("what Home needs", () => {
     p.live();
     await soon();
     expect(p.types()).toEqual(["history", "snapshot", "history"]);
+    p.app.dispose();
+  });
+  it("looks again after a picture that didn't come, however new the last one is", async () => {
+    let locked = false;
+    const p = paired((req) => (req.type === "snapshot" && locked ? { ok: true, res: { type: "refused", data: { message: "I can do that after you unlock." } } } : reply(req)));
+    await p.app.init();
+    p.live();
+    await soon();
+    locked = true;
+    p.d.clock.t += 10_000;
+    await p.app.refreshScreen();
+    expect(p.app.get().shot).toMatchObject({ status: "error", message: "I can do that after you unlock." });
+    locked = false;
+    p.d.clock.t += 10_000;
+    p.live();
+    await soon();
+    expect(p.app.get().shot).toMatchObject({ status: "ready", at: p.d.clock.t });
     p.app.dispose();
   });
   it("after a job it looks again, at the screen and at the changes", async () => {

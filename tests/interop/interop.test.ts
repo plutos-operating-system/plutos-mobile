@@ -287,6 +287,19 @@ describe("the phone app against the real link and relay", () => {
     expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);
   });
 
+  // The relay keeps the phone's line open when the computer goes, and only says that it left.
+  it("when the computer goes away the app notices, and it's back when the computer is", async () => {
+    const phone = await pairPhone("Pixel 12");
+    const app = await open(phone);
+    await waitFor("the connection to go live", () => app.get().conn === "live");
+    await rig.stopLink();
+    await waitFor("the app to notice", () => app.get().conn !== "live");
+    await rig.startLink();
+    await waitFor("the connection to be back", () => app.get().conn === "live", 30_000);
+    app.dispose();
+    expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);
+  });
+
   it("refuses a pairing with the wrong secret and never stores the phone", async () => {
     const qr = parseQr(`https://phone.invalid/#${await rig.qrFragment()}`, { allowLocalWs: true });
     if (!qr.ok) throw new Error("bad qr");

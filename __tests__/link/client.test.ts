@@ -64,6 +64,15 @@ describe("coming back after a while away", () => {
     expect(c.state).toBe("live");
   });
 
+  it("keeps it too when the computer says that this was one question too many", async () => {
+    const { c, chan, sent, states, receive } = live();
+    c.nudge(60_000);
+    receive({ kind: "refused", id: sent[0]!.id, why: "Slow down: too many requests this minute." });
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(chan.close).not.toHaveBeenCalled();
+    expect(states).toEqual([]);
+  });
+
   it("doesn't check after a short time away, or twice at once", async () => {
     const { c, sent } = live();
     c.nudge(0);
@@ -128,6 +137,27 @@ describe("an answer that doesn't come", () => {
     const slow = live().c.request({ type: "ask", text: "x" }, 1000);
     await jest.advanceTimersByTimeAsync(1001);
     expect(await slow).toEqual({ ok: false, why: "Your computer didn't answer in time.", lost: true });
+  });
+  // The link answers everything within two minutes, if only to say that Plutos doesn't.
+  it("means that the connection is dead, once the link's own two minutes are over", async () => {
+    const { c, chan, states, connect } = live();
+    const asked = c.request({ type: "ask", text: "x" });
+    await jest.advanceTimersByTimeAsync(125_000);
+    expect(states).toEqual([]);
+    await jest.advanceTimersByTimeAsync(5_001);
+    expect(await asked).toEqual({ ok: false, why: "Your computer didn't answer in time.", lost: true });
+    expect(chan.close).toHaveBeenCalled();
+    expect(states).toEqual(["offline"]);
+    await jest.advanceTimersByTimeAsync(1_001);
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+  it("within a shorter time of its own says nothing yet about the connection", async () => {
+    const { c, chan, states } = live();
+    const asked = c.request({ type: "status" }, 5_000);
+    await jest.advanceTimersByTimeAsync(5_001);
+    expect(await asked).toMatchObject({ ok: false, lost: true });
+    expect(chan.close).not.toHaveBeenCalled();
+    expect(states).toEqual([]);
   });
   // The link waits two minutes for Plutos, which may go on with it all the same.
   it("is lost too when the link gave up waiting for it, and only then", async () => {

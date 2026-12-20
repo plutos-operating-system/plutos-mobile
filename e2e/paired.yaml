@@ -1,10 +1,12 @@
-# Pair with the real desktop link (pikko-linkd through plutos-relay), ask for
-# something, say no to the question that comes, and see the job's step. Run it through run-paired.sh, which
-# starts the rig, allows the pairing code and passes -e LINK=<pairing link>
-# (a bare fragment in characters Maestro can type key by key: e2e/typeable.ts).
-# Pairing makes the approval key without any prompt; nothing before the end
-# asks for the PIN or a fingerprint. It only says no: saying yes needs the
-# phone's biometric or PIN, and the signed yes is covered by the interop test.
+# Pair with the real desktop link (pikko-linkd through plutos-relay), ask for a
+# job on the screen, and look at the screen from the question that comes first.
+# Run it through run-paired.sh, which starts the rig, allows the pairing code and
+# passes -e LINK=<pairing link> (a bare fragment in characters Maestro can type
+# key by key: e2e/typeable.ts).
+# Pairing makes the approval key without any prompt, and nothing here asks for
+# the PIN or a fingerprint. It answers no question: a no is signed like a yes,
+# and signing needs the phone's biometric or PIN. Signed answers, and the job
+# after the yes, are covered by the interop test.
 # LINK has no default here: Maestro applies a flow's env after -e, so a
 # default would replace the real link and type nothing.
 appId: org.plutos.phone
@@ -49,11 +51,17 @@ appId: org.plutos.phone
       enabled: true
     timeout: 120000
 - tapOn: "Send"
-# The computer takes a step and asks at about the same time: the question is in front.
+# Plutos never uses the screen right away: it asks first.
 - extendedWaitUntil:
-    visible: "Delete 5 files?"
+    visible: "Use your computer to: open the settings page"
     timeout: 60000
-- tapOn: "Not now"
+- assertVisible: "Start"
+- assertVisible: "Not now"
+- tapOn: "See the screen"
 - extendedWaitUntil:
-    visible: "Opening the settings page.*"
+    visible: "Your computer's screen. Private parts are covered."
     timeout: 60000
+- tapOn: "Close the picture"
+- extendedWaitUntil:
+    visible: "Use your computer to: open the settings page"
+    timeout: 30000

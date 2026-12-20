@@ -106,6 +106,24 @@ describe("the phone app against the real link and relay", () => {
     expect(rig.agentd.phoneRequests().some((r) => r.request.type === "approve" && r.request.id === q.data.id)).toBe(true);
     await waitFor("the question to close", () => c.events.some((e) => e.type === "question_closed"));
 
+    // A job on the screen asks first. Its details come with the question, and after the yes its steps.
+    const job = await c.client.request({ type: "do", goal: "open the settings page" });
+    if (!job.ok || job.res.type !== "needs_approval") throw new Error("a job on the screen didn't ask first");
+    const start = job.res.data;
+    expect(start).toMatchObject({ summary: "Use your computer to: open the settings page", approve_label: "Start", where: "cloud", not_run: [] });
+    expect(start.details?.at(-1)).toBe("This uses a cloud model. It will see your screen (with passwords hidden).");
+    await waitFor("the same question as an event", () => c.events.some((e) => e.type === "question" && e.data.id === start.id));
+    const told = c.events.find((e) => e.type === "question" && e.data.id === start.id);
+    expect(told?.type === "question" && told.data.details).toEqual(start.details);
+    const startYes = await phone.approval.sign(answerMessage(room, start.id, true), start.summary);
+    if (!startYes.ok) throw new Error("the rig key did not sign");
+    const begun = await c.client.request({ type: "approve", id: start.id, sig: startYes.sig });
+    expect(begun.ok && begun.res.type === "session" && begun.res.data.phase).toBe("starting");
+    await waitFor("its steps", () => c.events.some((e) => e.type === "progress" && e.data.step === 2));
+    const stopped = await c.client.request({ type: "stop" });
+    expect(stopped.ok && stopped.res.type === "done" && stopped.res.data.message).toBe("Stopped. I won't do anything more.");
+    await waitFor("the news that it stopped", () => c.events.some((e) => e.type === "session" && e.data.phase === "stopped"));
+
     // A request that is not on the allow-list is refused, and never reaches agentd.
     const before = rig.agentd.seen.length;
     for (const type of ["set_tier", "set_cloud_key", "Ask", "ask ", "invoke", "undo", "look", "on_behalf"]) {

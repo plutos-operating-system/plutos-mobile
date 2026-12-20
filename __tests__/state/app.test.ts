@@ -153,6 +153,9 @@ describe("questions", () => {
     expect(app.get().questions[0]!.approveLabel).toBe("Do it");
     d.clock.t += 6000;
     (app as unknown as { prune(): void }).prune();
+    expect(app.get().questions).toHaveLength(1); // the computer gets a moment to say how it closed
+    d.clock.t += 5000;
+    (app as unknown as { prune(): void }).prune();
     expect(app.get().questions).toHaveLength(0);
     jest.useRealTimers();
   });
@@ -180,6 +183,10 @@ describe("demo mode", () => {
     await app.init();
     app.startDemo();
     await app.sendTask("tidy my Downloads folder", "do");
+    expect(app.get().questions[0]).toMatchObject({ summary: "Use your computer to: tidy my Downloads folder", approveLabel: "Start" });
+    expect(app.get().tasks[0]).toMatchObject({ status: "waiting", steps: [] });
+    await app.answer(app.get().questions[0]!.id, true);
+    expect(app.get().tasks[0]).toMatchObject({ status: "working" });
     jest.advanceTimersByTime(3 * 1200);
     expect(app.get().tasks[0]!.steps.length).toBe(3);
     expect(app.get().questions[0]!.summary).toBe("Delete 5 files?");
@@ -215,7 +222,8 @@ describe("answering with the approval key", () => {
     expect(request).toHaveBeenCalledWith({ type: "approve", id: q.id, sig: "SIG" });
     emit(app, { type: "question", data: q });
     await app.answer(q.id, false);
-    expect(sign).toHaveBeenLastCalledWith(`plutos-answer:v2:${room}:${q.id}:decline`, "Delete 5 files?");
+    // The fingerprint is for a no this time, and the phone's own page says that.
+    expect(sign).toHaveBeenLastCalledWith(`plutos-answer:v2:${room}:${q.id}:decline`, "Not now: Delete 5 files?");
   });
   it("sends nothing and shows no error when the person cancels the prompt", async () => {
     const { app, request } = setup(async () => ({ ok: false, error: "cancelled" }));
@@ -479,15 +487,89 @@ function paired(reply: (req: Request) => Reply | Promise<Reply>, over: Partial<P
 const nothing = async (): Promise<Reply> => ({ ok: false, why: "x" });
 const soon = () => new Promise<void>((r) => setTimeout(r, 0));
 const step = (n: number, text: string, phase: "running" | "done" | "stopped" | "paused" = "running"): Ev => ({ type: "progress", data: { phase, step: n, text } });
-const started: Reply = { ok: true, res: { type: "session", data: { phase: "starting", text: "", step: 0 } } };
+const done = (message: string, over: object = {}): Reply => ({ ok: true, res: { type: "done", data: { message, ...over } } });
+const closed = (id: string, how: string): Ev => ({ type: "question_closed", data: { id, how } });
+
+/** Plutos never uses the screen right away: it asks first, and begins after the yes. */
+const startAsk = (goal: string) => ({
+  id: `start ${goal}`,
+  summary: `Use your computer to: ${goal}`,
+  details: [`${goal}. I'll look at your screen, then work towards this step by step. You can stop me any time.`, "This uses a cloud model. It will see your screen (with passwords hidden)."],
+  approve_label: "Start",
+  where: "cloud" as const,
+});
+const started: Reply = { ok: true, res: { type: "session", data: { phase: "starting", text: "Starting.", step: 0 } } };
+/** A computer's answers about a job on its screen; `other` answers the rest. */
+const computer =
+  (other: (req: Request) => Reply | Promise<Reply> = nothing) =>
+  (req: Request): Reply | Promise<Reply> =>
+    req.type === "do" ? { ok: true, res: { type: "needs_approval", data: { ...startAsk(req.goal), not_run: [] } } } : req.type === "approve" && req.id.startsWith("start ") ? started : other(req);
+/** Asks for a job on the screen and says yes to its question, with the news in the order it really comes. */
+async function run(p: { app: App }, goal: string) {
+  await p.app.sendTask(goal, "do");
+  const answering = p.app.answer(startAsk(goal).id, true);
+  await Promise.resolve();
+  emit(p.app, closed(startAsk(goal).id, "approved"));
+  await answering;
+}
 
 describe("a job from this phone", () => {
-  it("a screen job has steps and the time it ended; a plain question never takes them", async () => {
-    let answer!: (r: Reply) => void;
-    const p = paired((req) => (req.type === "do" ? started : req.type === "ask" ? new Promise<Reply>((r) => (answer = r)) : nothing()));
+  it("that uses the screen waits for its own yes first, and begins after it", async () => {
+    const p = paired(computer());
     await p.app.init();
     p.live();
     await p.app.sendTask("Put my bills in one folder", "do");
+    const q = startAsk("Put my bills in one folder");
+    expect(p.app.get().questions).toMatchObject([{ id: q.id, summary: "Use your computer to: Put my bills in one folder", approveLabel: "Start", where: "cloud" }]);
+    expect(p.app.get().tasks).toMatchObject([{ status: "waiting", question: q.id, steps: [] }]);
+    const answering = p.app.answer(q.id, true);
+    emit(p.app, closed(q.id, "approved"));
+    await answering;
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks).toMatchObject([{ status: "working", steps: [] }]);
+    emit(p.app, step(1, "Looking in Downloads"));
+    expect(p.app.get().tasks).toMatchObject([{ status: "working", steps: [{ n: 1, text: "Looking in Downloads" }] }]);
+    p.app.dispose();
+  });
+
+  it("ends with a no, and with a yes the computer then turns down", async () => {
+    const p = paired(computer((req) => (req.type === "decline" ? done("Okay, I won't do that.") : nothing())));
+    await p.app.init();
+    p.live();
+    await p.app.sendTask("a", "do");
+    const no = p.app.answer("start a", false);
+    emit(p.app, closed("start a", "declined"));
+    await no;
+    expect(p.app.get().tasks[0]).toMatchObject({ status: "stopped", result: "Okay, I won't do that." });
+    const off = paired((req) => (req.type === "approve" ? { ok: true, res: { type: "refused", data: { message: "Your screen is being shared with someone else, so I stopped." } } } : computer()(req)));
+    await off.app.init();
+    off.live();
+    await run(off, "b");
+    expect(off.app.get().tasks[0]).toMatchObject({ status: "failed", result: "Your screen is being shared with someone else, so I stopped." });
+    expect(off.app.get().questions).toEqual([]);
+    p.app.dispose();
+    off.app.dispose();
+  });
+
+  it("with the same words at every step shows them once", async () => {
+    const p = paired(computer());
+    await p.app.init();
+    p.live();
+    await run(p, "x");
+    for (const n of [1, 2, 3]) emit(p.app, step(n, "I'm working on it."));
+    expect(p.app.get().tasks[0]!.steps).toEqual([{ n: 3, text: "I'm working on it.", done: false }]);
+    emit(p.app, step(4, 'Is this OK? Click "Send"'));
+    emit(p.app, step(5, "I'm working on it."));
+    expect(p.app.get().tasks[0]!.steps.map((s) => s.text)).toEqual(["I'm working on it.", 'Is this OK? Click "Send"', "I'm working on it."]);
+    p.app.dispose();
+  });
+
+  it("a screen job has steps and the time it ended; a plain question never takes them", async () => {
+    let answer!: (r: Reply) => void;
+    const p = paired(computer((req) => (req.type === "ask" ? new Promise<Reply>((r) => (answer = r)) : nothing())));
+    await p.app.init();
+    p.live();
+    await run(p, "Put my bills in one folder");
     const asked = p.app.sendTask("When is my electricity bill due?", "ask");
     emit(p.app, step(1, "Looking in Downloads"));
     expect(p.app.get().tasks.map((t) => t.steps.length)).toEqual([1, 0]);
@@ -497,32 +579,33 @@ describe("a job from this phone", () => {
     expect(p.app.get().tasks[1]).toMatchObject({ status: "working" });
     expect(p.app.get().tasks[1]!.endedAt).toBeUndefined();
     p.d.clock.t += 1000;
-    answer({ ok: true, res: { type: "done", data: { message: "On 28 December." } } });
+    answer(done("On 28 December."));
     await asked;
     expect(p.app.get().tasks[1]).toMatchObject({ status: "done", result: "On 28 December.", endedAt: p.d.clock.t });
     p.app.dispose();
   });
 
   it("a paused job that goes on is the same job", async () => {
-    const p = paired((req) => (req.type === "do" ? started : nothing()));
+    const p = paired(computer());
     await p.app.init();
     p.live();
-    await p.app.sendTask("x", "do");
+    await run(p, "x");
     emit(p.app, step(1, "Looking in Downloads"));
     emit(p.app, step(1, "You moved the mouse, so I paused. Press Resume to carry on.", "paused"));
     expect(p.app.get().tasks[0]).toMatchObject({ status: "waiting", result: "You moved the mouse, so I paused. Press Resume to carry on." });
     emit(p.app, step(2, "Found 6 bills"));
     expect(p.app.get().tasks).toHaveLength(1);
+    expect(p.app.get().tasks[0]!.steps.map((s) => s.text)).toEqual(["Looking in Downloads", "Found 6 bills"]); // a pause isn't a step
     expect(p.app.get().tasks[0]).toMatchObject({ status: "working" });
     expect(p.app.get().tasks[0]!.result).toBeUndefined();
     p.app.dispose();
   });
 
   it("the steps of the job that runs don't go to one the computer refused", async () => {
-    const p = paired((req) => (req.type === "do" && req.goal === "second" ? { ok: true, res: { type: "refused", data: { message: "I'm already using your computer for another job." } } } : req.type === "do" ? started : nothing()));
+    const p = paired((req) => (req.type === "do" && req.goal === "second" ? { ok: true, res: { type: "refused", data: { message: "I'm already using your computer for another job." } } } : computer()(req)));
     await p.app.init();
     p.live();
-    await p.app.sendTask("first", "do");
+    await run(p, "first");
     await p.app.sendTask("second", "do");
     emit(p.app, step(1, "Looking in Downloads"));
     expect(p.app.get().tasks).toHaveLength(2);
@@ -532,10 +615,10 @@ describe("a job from this phone", () => {
   });
 
   it("a new job puts the ended ones away, and only those", async () => {
-    const p = paired((req) => (req.type === "ask" ? { ok: true, res: { type: "done", data: { message: "Yes." } } } : req.type === "do" ? started : nothing()));
+    const p = paired(computer((req) => (req.type === "ask" ? done("Yes.") : nothing())));
     await p.app.init();
     p.live();
-    await p.app.sendTask("a", "do");
+    await run(p, "a");
     await p.app.sendTask("b", "ask");
     await p.app.sendTask("c", "ask");
     expect(p.app.get().tasks.map((t) => !!t.away)).toEqual([false, true, false]);
@@ -547,11 +630,11 @@ describe("a job from this phone", () => {
   });
 
   it("coming back after a while starts at rest, but never hides what ended meanwhile", async () => {
-    const p = paired((req) => (req.type === "ask" ? { ok: true, res: { type: "done", data: { message: "Yes." } } } : req.type === "do" ? started : nothing()));
+    const p = paired(computer((req) => (req.type === "ask" ? done("Yes.") : nothing())));
     await p.app.init();
     p.live();
     await p.app.sendTask("seen", "ask");
-    await p.app.sendTask("runs on", "do");
+    await run(p, "runs on");
     p.app.sleep();
     p.d.clock.t += 60_000;
     p.app.wake();
@@ -561,7 +644,7 @@ describe("a job from this phone", () => {
     p.d.clock.t += 60_000;
     p.app.wake();
     expect(p.app.get().tasks[1]!.away).toBeFalsy(); // a quick look elsewhere keeps it
-    await p.app.sendTask("ends meanwhile", "do");
+    await run(p, "ends meanwhile");
     p.app.sleep();
     p.d.clock.t += 60_000;
     emit(p.app, step(1, "Done.", "done"));
@@ -572,6 +655,83 @@ describe("a job from this phone", () => {
     p.d.clock.t += 5 * 60_000;
     p.app.wake();
     expect(p.app.get().tasks[2]!.away).toBe(true);
+    p.app.dispose();
+  });
+});
+
+describe("Stop", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  /** A job that runs, on a computer that answers Stop with `reply`. */
+  async function running(reply: () => Reply | Promise<Reply>) {
+    const p = paired(computer((req) => (req.type === "stop" ? reply() : req.type === "ask" ? new Promise<Reply>(() => {}) : nothing())));
+    await p.app.init();
+    p.live();
+    await run(p, "x");
+    emit(p.app, step(1, "I'm working on it."));
+    return p;
+  }
+  const job = (p: { app: App }) => p.app.get().tasks[0]!;
+
+  it("is on its way until the computer has stopped", async () => {
+    let answer!: (r: Reply) => void;
+    const p = await running(() => new Promise<Reply>((r) => (answer = r)));
+    const stopping = p.app.stopTask();
+    expect(job(p)).toMatchObject({ status: "working", stopping: true });
+    emit(p.app, step(1, "Stopped. I won't do anything more.", "stopped"));
+    answer(done("Stopped. I won't do anything more."));
+    await stopping;
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(job(p)).toMatchObject({ status: "stopped", result: "Stopped. I won't do anything more." });
+    expect(job(p).stopping).toBeUndefined();
+    p.app.dispose();
+  });
+  it("that didn't get through says so, and can be pressed again", async () => {
+    let n = 0;
+    const p = await running(() => (++n === 1 ? { ok: false, why: "Slow down: too many requests this minute." } : new Promise<Reply>(() => {})));
+    await p.app.stopTask();
+    expect(job(p)).toMatchObject({ status: "working", stopError: "It may still be running. Slow down: too many requests this minute." });
+    expect(job(p).stopping).toBeUndefined();
+    p.app.stopTask().catch(() => {});
+    expect(job(p).stopping).toBe(true);
+    expect(job(p).stopError).toBeUndefined();
+    emit(p.app, step(2, "Done.", "done"));
+    expect(job(p)).toMatchObject({ status: "done" });
+    expect(job(p).stopping).toBeUndefined();
+    p.app.dispose();
+  });
+  it("ends a job that wasn't running any more, in the computer's words", async () => {
+    const p = await running(() => done("I'm not using your computer right now."));
+    await p.app.stopTask();
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(job(p)).toMatchObject({ status: "working", stopping: true }); // the news may be on its way
+    await jest.advanceTimersByTimeAsync(3_000);
+    expect(job(p)).toMatchObject({ status: "lost", result: "I'm not using your computer right now." });
+    p.app.dispose();
+  });
+  it("is for the job on the screen, whatever was asked since", async () => {
+    const p = await running(() => new Promise<Reply>(() => {}));
+    p.app.sendTask("When is my electricity bill due?", "ask").catch(() => {});
+    p.app.stopTask().catch(() => {});
+    expect(p.app.get().tasks.map((t) => !!t.stopping)).toEqual([true, false]);
+    p.app.dispose();
+  });
+  it("gets through however often someone asks for a picture", async () => {
+    const shot: Reply = { ok: true, res: { type: "snapshot", data: { width: 720, height: 450, jpeg_base64: "AAAA" } } };
+    const p = paired((req) => (req.type === "snapshot" ? shot : nothing()));
+    await p.app.init();
+    p.live();
+    await jest.advanceTimersByTimeAsync(0);
+    p.sent.length = 0;
+    for (let i = 0; i < 120; i++) {
+      p.app.refreshScreen().catch(() => {});
+      p.d.clock.t += 500;
+      await jest.advanceTimersByTimeAsync(500);
+    }
+    // The computer takes 20 requests a minute. Nobody's press is lost: the picture comes a little later.
+    expect(p.types().every((t) => t === "snapshot")).toBe(true);
+    expect(p.sent.length).toBeLessThanOrEqual(10);
+    expect(p.sent.length).toBeGreaterThanOrEqual(9);
     p.app.dispose();
   });
 });
@@ -592,15 +752,15 @@ describe("a job that needs a yes", () => {
   const job = (p: { app: App }) => p.app.get().tasks[0]!;
 
   it("after a yes it ends with the computer's own words", async () => {
-    const p = await waiting((req) => (req.type === "approve" ? { ok: true, res: { type: "done", data: { message: "Moved 6 files to Bills." } } } : nothing()));
+    const p = await waiting((req) => (req.type === "approve" ? done("Moved 6 files to Bills.", { change_id: "c1" }) : nothing()));
     await p.app.answer("q9", true);
-    expect(job(p)).toMatchObject({ status: "done", result: "Moved 6 files to Bills." });
+    expect(job(p)).toMatchObject({ status: "done", result: "Moved 6 files to Bills.", change: "c1" });
     expect(job(p).endedAt).toBe(p.d.clock.t);
     expect(p.app.get().questions).toEqual([]);
     p.app.dispose();
   });
   it("after a no it has stopped", async () => {
-    const p = await waiting((req) => (req.type === "decline" ? { ok: true, res: { type: "done", data: { message: "Okay, I won't do that." } } } : nothing()));
+    const p = await waiting((req) => (req.type === "decline" ? done("Okay, I won't do that.") : nothing()));
     await p.app.answer("q9", false);
     expect(job(p)).toMatchObject({ status: "stopped", result: "Okay, I won't do that." });
     p.app.dispose();
@@ -619,40 +779,110 @@ describe("a job that needs a yes", () => {
     ["expired", "failed", "That request ran out of time, so nothing was changed. Please ask again."],
   ])("answered somewhere else (%s), it says so", async (how, status, result) => {
     const p = await waiting();
-    emit(p.app, { type: "question_closed", data: { id: "q9", how } });
+    emit(p.app, closed("q9", how));
     expect(job(p)).toMatchObject({ status, result });
     p.app.dispose();
+  });
+  it("that was only one part of what was asked remembers it", async () => {
+    const p = paired((req) => (req.type === "ask" ? { ok: true, res: { type: "needs_approval", data: { ...ask, not_run: ["files.delete"] } } } : req.type === "approve" ? done("Moved 6 files to Bills.") : nothing()));
+    await p.app.init();
+    p.live();
+    await p.app.sendTask("Put my bills in one folder and delete the old installers", "ask");
+    await p.app.answer("q9", true);
+    expect(job(p)).toMatchObject({ status: "done", result: "Moved 6 files to Bills.", partly: true });
+    const whole = await waiting();
+    expect(job(whole).partly).toBeFalsy();
+    p.app.dispose();
+    whole.app.dispose();
   });
   it("the closing of a question this phone is answering waits for the answer's own words", async () => {
     let answer!: (r: Reply) => void;
     const p = await waiting((req) => (req.type === "approve" ? new Promise<Reply>((r) => (answer = r)) : nothing()));
     const answering = p.app.answer("q9", true);
     await soon();
-    emit(p.app, { type: "question_closed", data: { id: "q9", how: "approved" } });
-    expect(p.app.get().questions).toEqual([]);
-    expect(job(p)).toMatchObject({ status: "working" });
-    answer({ ok: true, res: { type: "done", data: { message: "Moved 6 files to Bills." } } });
+    emit(p.app, closed("q9", "approved"));
+    expect(p.app.get().questions).toMatchObject([{ busy: "approve" }]); // still "One moment…"
+    answer(done("Moved 6 files to Bills."));
     await answering;
+    expect(p.app.get().questions).toEqual([]);
     expect(job(p)).toMatchObject({ status: "done", result: "Moved 6 files to Bills." });
     p.app.dispose();
   });
-  it("if the words never come, it says that", async () => {
+  it.each([
+    ["approved", "done", "Approved, and Plutos did it."],
+    ["failed", "failed", "Approved, but it didn't work."],
+    ["declined", "stopped", "The answer was no, so nothing was changed."],
+  ])("if the words never come, how the question closed still tells (%s)", async (how, status, result) => {
     let answer!: (r: Reply) => void;
     const p = await waiting((req) => (req.type === "approve" ? new Promise<Reply>((r) => (answer = r)) : nothing()));
     const answering = p.app.answer("q9", true);
     await soon();
-    emit(p.app, { type: "question_closed", data: { id: "q9", how: "approved" } });
+    emit(p.app, closed("q9", how));
     answer({ ok: false, why: "The connection dropped.", lost: true });
     await answering;
-    expect(job(p)).toMatchObject({ status: "lost", result: "The connection dropped." });
+    expect(p.app.get().questions).toEqual([]);
+    expect(job(p)).toMatchObject({ status, result });
     p.app.dispose();
   });
-  it("runs out on this phone too", async () => {
+  it("answered somewhere else while this phone asks who you are, it ends that way", async () => {
+    let finish!: () => void;
     const p = await waiting();
-    p.d.clock.t += 10 * 60_000;
-    (p.app as unknown as { prune(): void }).prune();
+    p.d.approvalKey.sign = () => new Promise((r) => (finish = () => r({ ok: false, error: "cancelled" })));
+    const answering = p.app.answer("q9", true);
+    emit(p.app, closed("q9", "declined"));
+    finish();
+    await answering;
+    expect(p.types()).not.toContain("approve");
     expect(p.app.get().questions).toEqual([]);
-    expect(job(p)).toMatchObject({ status: "failed", result: "That request ran out of time, so nothing was changed. Please ask again." });
+    expect(job(p)).toMatchObject({ status: "stopped", result: "The answer was no, so nothing was changed." });
+    p.app.dispose();
+  });
+  it("a first answer from somewhere else wins over this phone's", async () => {
+    const p = await waiting((req) => (req.type === "approve" ? { ok: false, why: "That question is no longer open." } : nothing()));
+    const answering = p.app.answer("q9", true);
+    emit(p.app, closed("q9", "declined"));
+    await answering;
+    expect(job(p)).toMatchObject({ status: "stopped", result: "The answer was no, so nothing was changed." });
+    p.app.dispose();
+  });
+  it("whose time is up without a word from the computer isn't called unchanged", async () => {
+    const p = await waiting();
+    const tick = () => (p.app as unknown as { prune(): void }).prune();
+    p.d.clock.t += 10 * 60_000 + 1_000;
+    tick();
+    expect(p.app.get().questions).toHaveLength(1); // the computer's word may be on its way
+    p.d.clock.t += 5_000;
+    tick();
+    expect(p.app.get().questions).toEqual([]);
+    // Someone may have said yes at the computer while this phone wasn't connected.
+    expect(job(p)).toMatchObject({ status: "lost" });
+    expect(job(p).result).toBeUndefined();
+    p.app.dispose();
+  });
+  it("is never taken away while this phone is answering it", async () => {
+    let answer!: (r: Reply) => void;
+    const p = await waiting((req) => (req.type === "approve" ? new Promise<Reply>((r) => (answer = r)) : nothing()));
+    const answering = p.app.answer("q9", true);
+    await soon();
+    p.d.clock.t += 11 * 60_000;
+    (p.app as unknown as { prune(): void }).prune();
+    expect(p.app.get().questions).toHaveLength(1);
+    answer(done("Moved 6 files to Bills."));
+    await answering;
+    expect(job(p)).toMatchObject({ status: "done", result: "Moved 6 files to Bills." });
+    p.app.dispose();
+  });
+  it("a question of nobody's here that then didn't work says why", async () => {
+    const p = paired((req) => (req.type === "approve" ? { ok: true, res: { type: "error", data: { message: "The disk is full." } } } : nothing()));
+    await p.app.init();
+    p.live();
+    emit(p.app, { type: "question", data: { ...ask, expires_in_secs: 600 } });
+    const answering = p.app.answer("q9", true);
+    await Promise.resolve();
+    emit(p.app, closed("q9", "failed"));
+    await answering;
+    expect(p.app.get().questions).toMatchObject([{ error: "The disk is full." }]);
+    expect(p.app.get().questions[0]!.busy).toBeUndefined();
     p.app.dispose();
   });
   it("only the computer can say yes to some, and the phone knows it", () => {
@@ -666,95 +896,194 @@ describe("a connection that comes and goes", () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
   const status = (over: object = {}) => ({ protocol: 6, ...over });
-
-  it("a question whose answer got lost on the way says so", async () => {
-    const p = paired((req) => (req.type === "ask" ? { ok: false, why: "The connection dropped.", lost: true } : nothing()));
+  const asks = (goal: string): Ev => ({ type: "question", data: { ...startAsk(goal), expires_in_secs: 500 } });
+  /** The connection was gone and is back: the computer says how it is, then sends the questions that are still open. */
+  const back = (p: ReturnType<typeof paired>, how: object, ...open: Ev[]) => {
+    p.ev().onState("offline");
+    p.live();
+    p.ev().onStatus?.(status(how));
+    for (const q of open) emit(p.app, q);
+  };
+  const after = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+  async function start(goal: string | null, reply = computer()) {
+    const p = paired(reply);
     await p.app.init();
     p.live();
+    if (goal) await run(p, goal);
+    return p;
+  }
+
+  it("a question whose answer got lost on the way says so", async () => {
+    const p = await start(null, (req) => (req.type === "ask" ? { ok: false, why: "The connection dropped.", lost: true } : nothing()));
     await p.app.sendTask("When is my electricity bill due?", "ask");
     expect(p.app.get().tasks[0]).toMatchObject({ status: "lost", result: "The connection dropped." });
     expect(p.app.get().tasks[0]!.endedAt).toBeDefined();
     p.app.dispose();
   });
   it("a screen job sent just before the connection dropped isn't called failed", async () => {
-    const p = paired((req) => (req.type === "do" ? { ok: false, why: "The connection dropped.", lost: true } : nothing()));
-    await p.app.init();
-    p.live();
+    const p = await start(null, (req) => (req.type === "do" ? { ok: false, why: "The connection dropped.", lost: true } : nothing()));
     p.ev().onState("offline");
     await p.app.sendTask("x", "do");
     expect(p.app.get().tasks[0]).toMatchObject({ status: "working" });
+    // Back again, its question comes: a no to it ends the job.
+    back(p, {}, asks("x"));
+    expect(p.app.get().tasks[0]).toMatchObject({ status: "waiting", question: "start x" });
+    await after(120_000);
+    expect(p.app.get().tasks[0]).toMatchObject({ status: "waiting" });
     p.app.dispose();
   });
   it("a job that is still on the computer's screen goes on", async () => {
-    const p = paired((req) => (req.type === "do" ? started : nothing()));
-    await p.app.init();
-    p.live();
-    await p.app.sendTask("x", "do");
-    p.live();
-    p.ev().onStatus?.(status({ screen_session: true }));
-    await jest.advanceTimersByTimeAsync(120_000);
-    expect(p.app.get().tasks[0]).toMatchObject({ status: "working" });
+    const p = await start("x");
+    back(p, { screen_session: true });
+    await after(120_000);
+    expect(p.app.get().tasks).toMatchObject([{ status: "working" }]);
     p.app.dispose();
   });
-  it("a job that ended while the phone was away says that nobody told it how", async () => {
-    const p = paired((req) => (req.type === "do" ? started : nothing()));
-    await p.app.init();
-    p.live();
-    await p.app.sendTask("x", "do");
+  it("a job that ended while the phone was away says that this phone has no news of it", async () => {
+    const p = await start("x");
     emit(p.app, step(1, "Looking in Downloads"));
-    p.live();
-    p.ev().onStatus?.(status());
-    await jest.advanceTimersByTimeAsync(1);
+    back(p, {});
+    await after(2_900);
+    expect(p.app.get().tasks[0]).toMatchObject({ status: "working" }); // its question may still come
+    await after(200);
     expect(p.app.get().tasks[0]).toMatchObject({ status: "lost" });
     expect(p.app.get().tasks[0]!.endedAt).toBeDefined();
-    // A step after that shows it was going on after all.
+    p.app.dispose();
+  });
+  it("news that comes right after the connection counts more than what the computer said before it", async () => {
+    const p = await start("x");
+    back(p, { screen_session: true });
+    emit(p.app, step(3, "Done.", "done"));
+    await after(10_000);
+    expect(p.app.get().tasks).toMatchObject([{ status: "done" }]); // no second job for the one that just ended
+    p.app.dispose();
+  });
+
+  // A job that waits for its yes isn't on the screen yet.
+  it("a job that still waits for Start goes on waiting", async () => {
+    const p = await start(null);
+    await p.app.sendTask("x", "do");
+    back(p, {}, asks("x"));
+    await after(120_000);
+    expect(p.app.get().tasks).toMatchObject([{ status: "waiting", question: "start x" }]);
+    expect(p.app.get().questions).toHaveLength(1);
+    p.app.dispose();
+  });
+  it("another job on the screen has its own line, and its own steps", async () => {
+    const p = await start(null);
+    await p.app.sendTask("mine", "do");
+    back(p, { screen_session: true }, asks("mine"));
+    await after(3_100);
+    emit(p.app, step(4, "I'm working on it."));
+    expect(p.app.get().tasks).toMatchObject([
+      { text: "mine", status: "waiting", steps: [] },
+      { mode: "computer", status: "working", steps: [{ n: 4 }] },
+    ]);
+    emit(p.app, step(5, "Done.", "done"));
+    expect(p.app.get().tasks).toMatchObject([{ status: "waiting" }, { status: "done" }]);
+    p.app.dispose();
+  });
+  it("when someone said yes to it meanwhile, it goes on as the same job", async () => {
+    const p = await start(null);
+    await p.app.sendTask("x", "do");
+    back(p, { screen_session: true });
+    await after(3_100);
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks).toMatchObject([{ text: "x", status: "working" }]);
+    emit(p.app, step(1, "I'm working on it."));
+    expect(p.app.get().tasks).toHaveLength(1);
+    p.app.dispose();
+    // The same, when its first step comes before the phone is sure that the question is gone.
+    const q = await start(null);
+    await q.app.sendTask("x", "do");
+    back(q, { screen_session: true });
+    emit(q.app, step(1, "I'm working on it."));
+    await after(3_100);
+    expect(q.app.get().tasks).toMatchObject([{ text: "x", status: "working", steps: [{ n: 1 }] }]);
+    expect(q.app.get().questions).toEqual([]);
+    q.app.dispose();
+  });
+  it("when its question is gone and nothing runs, this phone has no news of it", async () => {
+    const p = await start(null);
+    await p.app.sendTask("x", "do");
+    back(p, {});
+    await after(3_100);
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks).toMatchObject([{ status: "lost" }]);
+    p.app.dispose();
+  });
+  it("a yes whose answer got lost isn't the end of the job", async () => {
+    const p = await start(null, (req) => (req.type === "approve" ? { ok: false, why: "Your computer didn't answer in time.", lost: true } : computer()(req)));
+    await run(p, "x");
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks).toMatchObject([{ status: "working" }]);
+    p.app.dispose();
+  });
+
+  it("an older Plutos never says what runs, so the next step gets a minute to come", async () => {
+    const p = await start("x");
+    back(p, { protocol: 5 });
+    await after(50_000);
+    expect(p.app.get().tasks[0]).toMatchObject({ status: "working" });
+    emit(p.app, step(1, "Looking in Downloads"));
+    await after(120_000);
+    expect(p.app.get().tasks[0]).toMatchObject({ status: "working" });
+    back(p, { protocol: 5 });
+    await after(64_000);
+    expect(p.app.get().tasks[0]).toMatchObject({ status: "lost" });
+    // It was only paused: its next step brings it back, also when it was put away.
+    p.app.putAway(p.app.get().tasks[0]!.id);
     emit(p.app, step(2, "Found 6 bills"));
     expect(p.app.get().tasks).toHaveLength(1);
     expect(p.app.get().tasks[0]).toMatchObject({ status: "working" });
+    expect(p.app.get().tasks[0]!.away).toBeFalsy();
     expect(p.app.get().tasks[0]!.endedAt).toBeUndefined();
     p.app.dispose();
   });
-  it("an older Plutos never says, so the next step gets a minute to come", async () => {
-    const p = paired((req) => (req.type === "do" ? started : nothing()));
-    await p.app.init();
-    p.live();
-    await p.app.sendTask("x", "do");
-    p.live();
-    p.ev().onStatus?.(status({ protocol: 5 }));
-    await jest.advanceTimersByTimeAsync(50_000);
-    expect(p.app.get().tasks[0]).toMatchObject({ status: "working" });
+  it("a job lost before the last connection never takes another job's steps", async () => {
+    const p = await start("x");
     emit(p.app, step(1, "Looking in Downloads"));
-    await jest.advanceTimersByTimeAsync(120_000);
-    expect(p.app.get().tasks[0]).toMatchObject({ status: "working" });
-    p.ev().onStatus?.(status({ protocol: 5 }));
-    await jest.advanceTimersByTimeAsync(61_000);
-    expect(p.app.get().tasks[0]).toMatchObject({ status: "lost" });
+    back(p, { protocol: 5 });
+    await after(64_000);
+    expect(p.app.get().tasks).toMatchObject([{ status: "lost" }]);
+    back(p, { protocol: 5 });
+    emit(p.app, step(7, "Opening Settings"));
+    expect(p.app.get().tasks).toMatchObject([{ status: "lost" }, { mode: "computer", status: "working", steps: [{ n: 7 }] }]);
     p.app.dispose();
   });
   it("shows a job that was already running when the phone connects", async () => {
-    const p = paired(nothing);
-    await p.app.init();
-    p.live();
+    const p = await start(null);
     p.ev().onStatus?.(status({ screen_session: true }));
-    expect(p.app.get().tasks[0]).toMatchObject({ mode: "computer", status: "working", text: "A job on your computer" });
+    expect(p.app.get().tasks).toMatchObject([{ mode: "computer", status: "working", text: "A job on your computer" }]);
+    await after(3_100);
+    expect(p.app.get().tasks).toHaveLength(1);
     p.app.dispose();
   });
   it("a question that is sent again stays; one that isn't goes, with its job", async () => {
-    const p = paired((req) => (req.type === "ask" ? { ok: true, res: { type: "needs_approval", data: { id: "mine", summary: "Delete 5 files?" } } } : nothing()));
-    await p.app.init();
-    p.live();
+    const p = await start(null, (req) => (req.type === "ask" ? { ok: true, res: { type: "needs_approval", data: { id: "mine", summary: "Delete 5 files?" } } } : nothing()));
     await p.app.sendTask("Tidy my Downloads folder", "ask");
     const other: Ev = { type: "question", data: { id: "other", summary: "Open Settings?", expires_in_secs: 500 } };
     emit(p.app, other);
     expect(p.app.get().questions).toHaveLength(2);
-    p.live();
-    p.ev().onStatus?.(status());
-    emit(p.app, other);
+    back(p, {}, other);
     expect(p.app.get().questions).toHaveLength(2);
-    await jest.advanceTimersByTimeAsync(3_100);
+    await after(3_100);
     expect(p.app.get().questions.map((q) => q.id)).toEqual(["other"]);
     expect(p.app.get().tasks[0]).toMatchObject({ status: "lost" });
     expect(p.app.get().tasks[0]!.result).toBeUndefined();
+    p.app.dispose();
+  });
+  it("a question left over from a job that was stopped goes too", async () => {
+    // Plutos 0.4.1 drops it without a word.
+    const p = await start("x", computer((req) => (req.type === "subscribe" ? { ok: true, res: { type: "status", data: { protocol: 5 } } } : nothing())));
+    emit(p.app, { type: "question", data: { id: "click", summary: 'Click "Send"', approve_label: "Click", expires_in_secs: 600 } });
+    p.sent.length = 0;
+    emit(p.app, step(3, "Stopped. I won't do anything more.", "stopped"));
+    await after(0);
+    expect(p.types()).toContain("subscribe");
+    await after(3_100);
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks).toMatchObject([{ status: "stopped" }]);
     p.app.dispose();
   });
 });
@@ -763,9 +1092,9 @@ describe("what Home needs", () => {
   const shot = { ok: true, res: { type: "snapshot", data: { width: 720, height: 450, jpeg_base64: "AAAA" } } } as const;
   const history = {
     ok: true,
-    res: { type: "history", data: [{ at_unix: 100, summary: "Rename 1 file" }, { at_unix: 300, summary: "Set brightness to 80%", by: null }, { at_unix: 200, summary: "Move 4 files", by: "Asha's phone" }] },
+    res: { type: "history", data: [{ at_unix: 100, summary: "Rename 1 file" }, { at_unix: 300, summary: "Set brightness to 80%", by: null }, { at_unix: 200, summary: "Move 4 files", by: "Asha's phone", change_id: "c4" }] },
   } as const;
-  const reply = (req: Request): Reply => (req.type === "snapshot" ? shot : req.type === "history" ? history : req.type === "do" ? started : { ok: false, why: "x" });
+  const reply = computer((req) => (req.type === "snapshot" ? shot : req.type === "history" ? history : { ok: false, why: "x" }));
 
   it("on connecting it asks for the changes, then one picture, one after the other", async () => {
     const p = paired(reply);
@@ -775,7 +1104,7 @@ describe("what Home needs", () => {
     expect(p.types()).toEqual(["history", "snapshot"]);
     expect(p.app.get().earlier).toEqual([
       { at: 300_000, text: "Set brightness to 80%", by: null },
-      { at: 200_000, text: "Move 4 files", by: "Asha's phone" },
+      { at: 200_000, text: "Move 4 files", by: "Asha's phone", change: "c4" },
       { at: 100_000, text: "Rename 1 file", by: null },
     ]);
     expect(p.app.get().shot).toMatchObject({ status: "ready", url: "data:image/jpeg;base64,AAAA" });
@@ -790,8 +1119,9 @@ describe("what Home needs", () => {
     await p.app.init();
     p.live();
     await soon();
-    await p.app.sendTask("x", "do");
+    await run(p, "x");
     p.sent.length = 0;
+    p.d.clock.t += 10_000;
     emit(p.app, step(1, "Looking in Downloads"));
     emit(p.app, step(1, "Done.", "done"));
     emit(p.app, { type: "session", data: { phase: "done", step: 1, text: "Done." } }); // each step comes twice
@@ -804,7 +1134,7 @@ describe("what Home needs", () => {
     await p.app.init();
     p.live();
     await soon();
-    await p.app.sendTask("x", "do");
+    await run(p, "x");
     p.sent.length = 0;
     emit(p.app, step(1, "a"));
     await soon();
@@ -854,7 +1184,9 @@ describe("what Home needs", () => {
 describe("the codes are different", () => {
   const pairMock = pair as jest.MockedFunction<typeof pair>;
   const keys = { create: async () => "NEW", sign: async () => ({ ok: false as const, error: "unavailable" as const }), remove: async () => {} };
-  const DIFFERENT = "The codes were different, so nothing was paired. Make a new code on your computer and try again.";
+  // The computer goes on offering Allow: only the person can end it there.
+  const DIFFERENT =
+    "The codes were different, so this phone isn't paired. Choose Deny on your computer too, then make a new code. If you already chose Allow there, remove the phone from its list.";
 
   it("ends the pairing and says nothing was paired", async () => {
     pairMock.mockImplementation((_q, _n, _k, _a, hooks) => new Promise((_, rej) => hooks.signal?.addEventListener("abort", () => rej(new LinkError("closed", "x")))));

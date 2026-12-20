@@ -44,7 +44,7 @@ describe("coming back after a while away", () => {
   it("asks for the status, and reconnects at once when no answer comes in 5 s", async () => {
     const { c, chan, sent, states, connect } = live();
     c.nudge(31_000);
-    expect(sent).toEqual([{ id: 1, req: { type: "status" } }]);
+    expect(sent).toEqual([{ id: expect.any(Number), req: { type: "status" } }]);
     await jest.advanceTimersByTimeAsync(4_900);
     expect(connect).not.toHaveBeenCalled();
     await jest.advanceTimersByTimeAsync(200);
@@ -94,10 +94,28 @@ describe("what a phone hears right after it connects", () => {
   it("subscribes, and passes on what the computer then says about itself", async () => {
     const { sent, statuses, receive } = live();
     receive({ kind: "hello", hello: { protocol: 2, name: "PC", level: "view_and_approve" } });
-    expect(sent).toEqual([{ id: 1, req: { type: "subscribe" } }]);
-    receive({ kind: "res", id: 1, res: { type: "status", data: { protocol: 6, screen_session: true } } });
+    expect(sent).toEqual([{ id: expect.any(Number), req: { type: "subscribe" } }]);
+    receive({ kind: "res", id: sent[0]!.id, res: { type: "status", data: { protocol: 6, screen_session: true } } });
     await jest.advanceTimersByTimeAsync(0);
     expect(statuses).toEqual([{ protocol: 6, screen_session: true }]);
+  });
+});
+
+describe("the number of a request", () => {
+  // The computer may still answer what the app asked before it was closed. That answer must not fit a new request.
+  it("starts somewhere else each time the app starts, and stays a whole number the computer can read", () => {
+    const first = Array.from({ length: 20 }, () => {
+      const { c, sent } = live();
+      c.request({ type: "status" }).catch(() => {});
+      c.request({ type: "status" }).catch(() => {});
+      expect(sent[1]!.id).toBe(sent[0]!.id + 1);
+      return sent[0]!.id;
+    });
+    expect(new Set(first).size).toBe(20);
+    for (const id of first) {
+      expect(Number.isSafeInteger(id) && id > 0).toBe(true);
+      expect(JSON.stringify(id)).toMatch(/^\d+$/);
+    }
   });
 });
 

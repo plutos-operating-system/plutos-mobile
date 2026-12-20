@@ -41,11 +41,9 @@ it("serves the rig until told to stop", async () => {
     writeFileSync(join(dir, "paired"), "");
     note("pairing allowed; waiting for the phone's task");
 
-    // When the phone sends a task, show a question, as a real computer would.
-    await waitFor("the phone's task", () => rig.agentd.phoneRequests().some((r) => r.request.type === "do" || r.request.type === "ask"), 600_000);
-    // raise() makes it the way agentd does (a UUID id): the link drops any other.
-    const q = rig.agentd.raise({ summary: "Delete 5 files?", details: ["old.iso"], approve_label: "Delete", where: "device" });
-    note(`the phone's task arrived; question ${q.id} raised`);
+    // The stand-in for agentd answers it like a real computer: with the question before the job.
+    await waitFor("the phone's task", () => rig.agentd.phoneRequests().some((r) => r.request.type === "do"), 600_000);
+    note("the phone's task arrived");
 
     await waitFor("the stop file", () => existsSync(join(dir, "stop")), 1_700_000);
     note("stopping");

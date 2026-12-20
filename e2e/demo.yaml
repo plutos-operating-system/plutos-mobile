@@ -21,8 +21,13 @@ appId: org.plutos.phone
     id: "task-field"
 - inputText: "tidy my Downloads folder"
 - tapOn: "Send"
-# The pretend computer takes three steps (1.2 s each), then asks. The question
-# takes the job's place by itself.
+# Like a real one, the pretend computer asks before it uses the screen. After the
+# yes it takes three steps (1.2 s each), then asks again: the question takes the
+# job's place by itself.
+- extendedWaitUntil:
+    visible: "Use your computer to: tidy my Downloads folder"
+    timeout: 30000
+- tapOn: "Start"
 - extendedWaitUntil:
     visible: "Delete 5 files?"
     timeout: 30000

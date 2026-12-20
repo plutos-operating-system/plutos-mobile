@@ -171,15 +171,23 @@ describe("a job", () => {
 
   test("Stop stops it, once", async () => {
     const h = await home(states.working!);
-    let stopped!: () => void;
-    h.calls.stopTask.mockReturnValue(new Promise<void>((r) => (stopped = r)));
     await press("Stop");
-    expect(button("Stopping…")).toBeDisabled();
     expect(h.calls.stopTask).toHaveBeenCalledTimes(1);
-    await act(async () => stopped());
+    await h.set(states.stopping!);
+    expect(button("Stopping…")).toBeDisabled();
+    await h.set(states.working!);
     expect(button("Stop")).toBeEnabled();
     await h.set({ conn: "offline" });
     expect(button("Stop")).toBeDisabled();
+  });
+
+  test("a Stop that didn't get through says so, here and over the picture", async () => {
+    await home(states["stop-failed"]!);
+    expect(title()).toHaveTextContent("Plutos is working");
+    expect(screen.getByRole("alert")).toHaveTextContent("It may still be running. Your computer didn't answer in time.");
+    expect(button("Stop")).toBeEnabled();
+    await press("See the screen");
+    expect(within(screen.getByLabelText("The computer's screen")).getByRole("alert")).toHaveTextContent("It may still be running. Your computer didn't answer in time.");
   });
 
   test("before the first step it says it is starting; a plain question has no Stop", async () => {
@@ -241,6 +249,54 @@ describe("a question", () => {
     expect(h.calls.answer).toHaveBeenLastCalledWith("q1", false);
   });
 
+  test("before Plutos uses the screen, it says what it will do, what it may cost, and Start", async () => {
+    const h = await home(states.start!);
+    expect(screen.getByRole("header", { name: "Use your computer to: Put my bills in one folder" })).toBeOnTheScreen();
+    for (const line of ["Needs your OK, in the cloud", "9 min left", "This uses a cloud model. It will see your screen (with passwords hidden).", "about ₹8–15 for this task"]) expect(screen.getByText(line)).toBeOnTheScreen();
+    noButton("Stop"); // nothing runs yet: "Not now" is the way out
+    expect(button("See the screen")).toBeOnTheScreen();
+    await press("Start");
+    expect(h.calls.answer).toHaveBeenCalledWith("start", true);
+  });
+
+  test("while a job runs, the screen and Stop stay within reach", async () => {
+    const h = await home(states.question!);
+    await press("Stop");
+    expect(h.calls.stopTask).toHaveBeenCalledTimes(1);
+    await h.set({ tasks: [job({ steps, stopping: true })] });
+    expect(button("Stopping…")).toBeDisabled();
+    await h.set({ tasks: [job({ steps, stopError: "It may still be running. The connection dropped." })] });
+    expect(screen.getByRole("alert")).toHaveTextContent("It may still be running. The connection dropped.");
+    await press("See the screen");
+    const cover = within(screen.getByLabelText("The computer's screen"));
+    expect(h.calls.watch).toHaveBeenLastCalledWith(true);
+    await fireEvent.press(cover.getByRole("button", { name: "Stop" }));
+    expect(h.calls.stopTask).toHaveBeenCalledTimes(2);
+  });
+
+  test("Stop is about the job on the screen, not the newest one", async () => {
+    const h = await home({ tasks: [job({ id: "a", steps }), job({ id: "b", mode: "ask", status: "waiting", question: "q1" })], questions: [question()] });
+    expect(button("Stop")).toBeOnTheScreen();
+    await press("See the screen");
+    const cover = within(screen.getByLabelText("The computer's screen"));
+    await fireEvent.press(cover.getByRole("button", { name: "Stop" }));
+    expect(h.calls.stopTask).toHaveBeenCalledTimes(1);
+  });
+
+  test("with nothing on the screen there is no Stop, but the screen can be seen", async () => {
+    await home(states["question-asked"]!);
+    noButton("Stop");
+    expect(button("See the screen")).toBeOnTheScreen();
+  });
+
+  test("closing the picture leads back to the same question", async () => {
+    await home(states["questions-two"]!);
+    await press("See the other question");
+    await press("See the screen");
+    await press("Close the picture");
+    expect(screen.getByRole("header", { name: "Send the holiday budget to Sam?" })).toBeOnTheScreen();
+  });
+
   test("the time left runs, in seconds at the end", async () => {
     await home({ questions: [question({ deadline: T0 + 61_000 })] });
     expect(screen.getByText("1 min left")).toBeOnTheScreen();
@@ -289,6 +345,8 @@ describe("a question", () => {
     expect(screen.getByText("This phone can only look. Answer on your computer.")).toBeOnTheScreen();
     noButton("Move them");
     noButton("Not now");
+    noButton("Stop");
+    expect(button("See the screen")).toBeOnTheScreen(); // looking is what it can do
   });
 
   test("two questions: one at a time, the other one press away", async () => {
@@ -354,10 +412,16 @@ describe("how it ended", () => {
     expect(screen.getByRole("switch", { name: "Use the screen" })).not.toBeChecked();
   });
 
-  test("a job that ended unseen says so, and shows the screen", async () => {
+  test("only one part of it done says so", async () => {
+    await home(states.partly!);
+    expect(title()).toHaveTextContent("Done");
+    expect(screen.getByText("Moved 6 files to Bills. That was one part of what you asked. Ask again for the rest.")).toBeOnTheScreen();
+  });
+
+  test("a job this phone has no news of says so, and shows the screen", async () => {
     await home(states.lost!);
-    expect(title()).toHaveTextContent("The job has ended");
-    expect(screen.getByText(/it doesn't know how it went/)).toBeOnTheScreen();
+    expect(title()).toHaveTextContent("This phone lost track of it");
+    expect(screen.getByText(/it has no news of this job/)).toBeOnTheScreen();
     expect(button(/^See the screen/)).toBeOnTheScreen();
     noButton("Report this answer");
   });

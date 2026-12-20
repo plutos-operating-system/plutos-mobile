@@ -25,7 +25,8 @@ describe("the sky says how things are", () => {
     ["stopped", states.stopped!, {}, "Stopped", undefined],
     ["it didn't work", states.failed!, {}, "Plutos couldn't finish", undefined],
     ["an answer", states.answer!, {}, "Here's your answer", undefined],
-    ["ended while away", states.lost!, {}, "The job has ended", undefined],
+    ["no news of it", states.lost!, {}, "This phone lost track of it", undefined],
+    ["no news of a change that needed a yes", { tasks: [ended({ mode: "ask", question: "q1", status: "lost", result: undefined })] }, {}, "This phone lost track of it", undefined],
     ["an answer that never came", { tasks: [ended({ mode: "ask", status: "lost", result: "The connection dropped." })] }, {}, "No answer came back", undefined],
     ["a change that needed a yes", { tasks: [ended({ mode: "ask", question: "q1" })] }, {}, "Done", undefined],
     ["the list of changes", {}, { open: "earlier" }, "Earlier", undefined],
@@ -85,9 +86,17 @@ describe("the sentence under a job that ended", () => {
     expect(s({ result: "Done for today. See you." })).toBe("Done for today. See you.");
     expect(s({ status: "failed", result: "The disk is full." })).toBe("The disk is full.");
   });
-  test("a job that ended unseen says that nobody knows how", () => {
-    expect(s({ status: "lost", result: undefined })).toBe("This phone wasn't connected when it ended, so it doesn't know how it went.");
+  // It may have ended, or wait at the computer: the phone can't tell.
+  test("a job this phone lost track of never claims that it ended", () => {
+    expect(s({ status: "lost", result: undefined })).toBe("This phone wasn't always connected, so it has no news of this job.");
     expect(s({ status: "lost", result: "Your computer didn't answer in time." })).toBe("Your computer didn't answer in time.");
+  });
+  test("when only one part was done, it says so", () => {
+    const rest = "That was one part of what you asked. Ask again for the rest.";
+    expect(s({ partly: true, result: "Moved 6 files to Bills." })).toBe(`Moved 6 files to Bills. ${rest}`);
+    expect(s({ partly: true, status: "stopped", result: "Okay, I won't do that." })).toBe(`Okay, I won't do that. ${rest}`);
+    expect(s({ partly: true, result: "Done." })).toBe(rest);
+    expect(s({ partly: true, status: "lost", result: undefined })).toBe("This phone wasn't always connected, so it has no news of this job.");
   });
 });
 
@@ -112,15 +121,17 @@ describe("Earlier", () => {
       "Your 6 bills are in the Bills folder.",
       "Changed at your computer",
       "Asked from Sam's tablet",
-      "Asked from this phone",
+      `Asked from ${as}`, // two phones can have the same name, so never "this phone"
     ]);
   });
   test("a change that belongs to one of this phone's jobs isn't listed twice", () => {
-    const done = ended({ at: T0 - 10 * MIN, endedAt: T0 - 5 * MIN });
-    const change = (by: string | null, when: number) => ({ at: when, text: "Move 6 files", by });
-    expect(texts({ tasks: [done], earlier: [change(as, T0 - 4.5 * MIN)] })).toEqual([["Today", "Put my bills in one folder"]]);
-    expect(texts({ tasks: [done], earlier: [change(as, T0 - 20 * MIN)] })).toEqual([["Today", "Put my bills in one folder", "Move 6 files"]]);
-    expect(texts({ tasks: [done], earlier: [change(null, T0 - 6 * MIN)] })[0]).toHaveLength(3);
+    const done = ended({ at: T0 - 10 * MIN, endedAt: T0 - 5 * MIN, change: "c1" });
+    const change = (id?: string) => ({ at: T0 - 5 * MIN - 1, text: "Move 6 files", by: as, change: id });
+    expect(texts({ tasks: [done], earlier: [change("c1")] })).toEqual([["Today", "Put my bills in one folder"]]);
+    // The name and the time prove nothing: another phone can have the same name.
+    expect(texts({ tasks: [done], earlier: [change("c2")] })).toEqual([["Today", "Put my bills in one folder", "Move 6 files"]]);
+    expect(texts({ tasks: [done], earlier: [change()] })).toEqual([["Today", "Put my bills in one folder", "Move 6 files"]]);
+    expect(texts({ tasks: [ended({ status: "lost" })], earlier: [change()] })[0]).toHaveLength(3);
   });
   test("a long list stops at a hundred", () => {
     const many = Array.from({ length: 150 }, (_, i) => ({ at: T0 - i * 1000, text: `Change ${i}`, by: null }));
@@ -135,7 +146,7 @@ describe("the last thing that happened, on Home", () => {
     expect(away({})).toBe("Done at 9:59 AM");
     expect(away({ status: "stopped" })).toBe("Stopped at 9:59 AM");
     expect(away({ status: "failed" })).toBe("Ended at 9:59 AM");
-    expect(away({ status: "lost" })).toBe("Ended at 9:59 AM");
+    expect(away({ status: "lost" })).toBe("Lost track at 9:59 AM");
     expect(away({ endedAt: T0 - 24 * 60 * MIN })).toBe("Yesterday");
     expect(away({ endedAt: T0 - 4 * 24 * 60 * MIN })).toBe("10 December");
   });

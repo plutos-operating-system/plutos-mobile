@@ -9,14 +9,58 @@ function make() {
   return { events, states, demo: new DemoComputer(ev) };
 }
 
+/** Asks for a job on the screen and says yes to its first question. Leaves only what comes after. */
+async function run(demo: DemoComputer, events: Ev[], goal: string) {
+  const a = await demo.request({ type: "do", goal });
+  const id = a.ok && a.res.type === "needs_approval" ? a.res.data.id : "";
+  const yes = await demo.request({ type: "approve", id, sig: "" });
+  events.length = 0;
+  return yes;
+}
+
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe("the demo computer", () => {
-  it("shows three steps, then asks before deleting", async () => {
+  // As a real one: nothing happens on the screen before the yes.
+  it("asks before it uses the screen, and begins after the yes", async () => {
     const { events, demo } = make();
     demo.start();
     const a = await demo.request({ type: "do", goal: "Tidy my Downloads folder" });
+    const q = a.ok && a.res.type === "needs_approval" ? a.res.data : null;
+    expect(q).toMatchObject({
+      summary: "Use your computer to: Tidy my Downloads folder",
+      details: ["Tidy my Downloads folder. I'll look at your screen, then work towards this step by step. You can stop me any time."],
+      approve_label: "Start",
+      where: "device",
+    });
+    expect(events).toMatchObject([{ type: "question", data: { id: q!.id, approve_label: "Start" } }]);
+    jest.advanceTimersByTime(60_000);
+    expect(events).toHaveLength(1);
+    const st = await demo.request({ type: "status" });
+    expect(st.ok && st.res.type === "status" && st.res.data.screen_session).toBe(false);
+    const yes = await demo.request({ type: "approve", id: q!.id, sig: "" });
+    expect(yes).toEqual({ ok: true, res: { type: "session", data: { phase: "starting", text: "Starting.", step: 0 } } });
+    expect(events.at(-1)).toEqual({ type: "question_closed", data: { id: q!.id, how: "approved" } });
+    jest.advanceTimersByTime(1200);
+    expect(events.at(-1)).toMatchObject({ type: "progress", data: { text: "Opening Downloads" } });
+  });
+
+  it("does nothing after a no", async () => {
+    const { events, demo } = make();
+    const a = await demo.request({ type: "do", goal: "Can you tidy up?" });
+    expect(a.ok && a.res.type === "needs_approval" && a.res.data.details?.[0]).toMatch(/^Can you tidy up\? I'll look/);
+    const id = a.ok && a.res.type === "needs_approval" ? a.res.data.id : "";
+    const no = await demo.request({ type: "decline", id, sig: "" });
+    expect(no.ok && no.res.type === "done" && no.res.data.message).toBe("Okay, I won't do that.");
+    jest.advanceTimersByTime(60_000);
+    expect(events.map((e) => e.type)).toEqual(["question", "question_closed"]);
+  });
+
+  it("shows three steps, then asks before deleting", async () => {
+    const { events, demo } = make();
+    demo.start();
+    const a = await run(demo, events, "Tidy my Downloads folder");
     expect(a.ok).toBe(true);
     jest.advanceTimersByTime(3 * 1200);
     expect(events.map((e) => e.type)).toEqual(["progress", "progress", "progress", "question"]);
@@ -36,7 +80,7 @@ describe("the demo computer", () => {
 
   it("approve answers ok and closes the question", async () => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal: "tidy up" });
+    await run(demo, events, "tidy up");
     jest.advanceTimersByTime(3 * 1200);
     const q = events.find((e) => e.type === "question")!;
     const id = q.type === "question" ? q.data.id : "";
@@ -49,7 +93,7 @@ describe("the demo computer", () => {
 
   it("decline stops the task", async () => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal: "x" });
+    await run(demo, events, "x");
     jest.advanceTimersByTime(3 * 1200);
     const q = events.find((e) => e.type === "question")!;
     await demo.request({ type: "decline", id: q.type === "question" ? q.data.id : "", sig: "" });
@@ -63,7 +107,7 @@ describe("the demo computer", () => {
     ["Something else entirely", "Opening Downloads", "Delete 5 files?", "Your Downloads folder is tidy"],
   ])("%s: its own steps, question and ending", async (goal, step, question, ending) => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal });
+    await run(demo, events, goal);
     jest.advanceTimersByTime(3 * 1200);
     expect(events.some((e) => e.type === "progress" && e.data.text === step)).toBe(true);
     const q = events.find((e) => e.type === "question")!;
@@ -75,22 +119,22 @@ describe("the demo computer", () => {
   });
 
   it("refuses a second task until the first one ends", async () => {
-    const { demo } = make();
-    await demo.request({ type: "do", goal: "Tidy my Downloads folder" });
+    const { events, demo } = make();
+    await run(demo, events, "Tidy my Downloads folder");
     const second = await demo.request({ type: "do", goal: "Put my bills in one folder" });
     expect(second.ok && second.res.type).toBe("refused");
     await demo.request({ type: "stop" });
-    const third = await demo.request({ type: "do", goal: "Put my bills in one folder" });
+    const third = await run(demo, events, "Put my bills in one folder");
     expect(third.ok && third.res.type).toBe("session");
   });
 
   it("takes a new task after a question nobody answered runs out", async () => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal: "Tidy my Downloads folder" });
+    await run(demo, events, "Tidy my Downloads folder");
     jest.advanceTimersByTime(3 * 1200 + 600_000);
     const last = events[events.length - 1]!;
     expect(last.type === "progress" && last.data.phase).toBe("stopped");
-    const next = await demo.request({ type: "do", goal: "Put my bills in one folder" });
+    const next = await run(demo, events, "Put my bills in one folder");
     expect(next.ok && next.res.type).toBe("session");
   });
 
@@ -106,7 +150,7 @@ describe("the demo computer", () => {
     const d = new DemoComputer({ onState: () => {}, onHello: () => {}, onEvent: (e) => events.push(e) }, { stepMs: 10 });
     d.start();
     expect(d.state).toBe("live");
-    await d.request({ type: "do", goal: "x" });
+    await run(d, events, "x");
     jest.advanceTimersByTime(30);
     expect(events.length).toBe(4);
     d.stop();
@@ -114,15 +158,21 @@ describe("the demo computer", () => {
 
   it("says what a real computer says in a question: at most a few lines, then how many more", async () => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal: "Put my bills in one folder" });
+    await run(demo, events, "Put my bills in one folder");
     jest.advanceTimersByTime(3 * 1200);
     const q = events.find((e) => e.type === "question")!;
     expect(q.type === "question" && q.data.details).toEqual(["Electricity.pdf", "Water.pdf", "Internet.pdf", "and 3 more"]);
   });
 
+  it("says that there is nothing to stop, as a real one does", async () => {
+    const { demo } = make();
+    const a = await demo.request({ type: "stop" });
+    expect(a.ok && a.res.type === "done" && a.res.data.message).toBe("I'm not using your computer right now.");
+  });
+
   it("stopping says that nothing was changed yet", async () => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal: "Put my bills in one folder" });
+    await run(demo, events, "Put my bills in one folder");
     jest.advanceTimersByTime(1200);
     await demo.request({ type: "stop" });
     const last = events[events.length - 1]!;
@@ -132,7 +182,7 @@ describe("the demo computer", () => {
   // Like the real one: a plain question never uses the screen, so it has no steps.
   it("answers a plain question in words, with no steps, even while a job runs", async () => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal: "Put my bills in one folder" });
+    await run(demo, events, "Put my bills in one folder");
     const asked = demo.request({ type: "ask", text: "When is my electricity bill due?" });
     await jest.advanceTimersByTimeAsync(1200);
     const a = await asked;
@@ -146,7 +196,7 @@ describe("the demo computer", () => {
 
   it("answers a question that came as a job on the screen, and asks for nothing", async () => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal: "When is my electricity bill due?" });
+    await run(demo, events, "When is my electricity bill due?");
     jest.advanceTimersByTime(3 * 1200);
     expect(events).toEqual([
       { type: "progress", data: { phase: "running", step: 1, text: "Looking in Downloads" } },
@@ -159,7 +209,7 @@ describe("the demo computer", () => {
 
   it("says that it is pretend when it can't know the answer", async () => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal: "What will the weather be?" });
+    await run(demo, events, "What will the weather be?");
     jest.advanceTimersByTime(1200);
     expect(events.map((e) => e.type === "progress" && [e.data.phase, e.data.text])).toEqual([
       ["done", "This is a pretend computer, so it can't look that up. Pair your own to ask it anything."],
@@ -168,7 +218,7 @@ describe("the demo computer", () => {
 
   it.each(["Can you tidy my Downloads folder?", "Could you please put my bills in one folder?"])("takes a polite request as a request: %s", async (goal) => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal });
+    await run(demo, events, goal);
     jest.advanceTimersByTime(3 * 1200);
     expect(events.at(-1)?.type).toBe("question");
   });
@@ -193,7 +243,7 @@ describe("the demo computer", () => {
 
   it("a phone that subscribes again is sent what is still waiting", async () => {
     const { events, demo } = make();
-    await demo.request({ type: "do", goal: "Put my bills in one folder" });
+    await run(demo, events, "Put my bills in one folder");
     jest.advanceTimersByTime(3 * 1200);
     events.length = 0;
     const a = await demo.request({ type: "subscribe" });

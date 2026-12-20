@@ -40,6 +40,20 @@ export const question = (over: Partial<Question> = {}): Question => ({
   deadline: T0 + 7 * MIN + 30_000,
   ...over,
 });
+/** The question before every job on the screen, in the computer's own words. */
+export const startQuestion = (goal = "Put my bills in one folder") =>
+  question({
+    id: "start",
+    summary: `Use your computer to: ${goal}`,
+    details: [
+      `${goal}. I'll look at your screen, then work towards this step by step. You can stop me any time.`,
+      "This uses a cloud model. It will see your screen (with passwords hidden).",
+      "about ₹8–15 for this task",
+    ],
+    approveLabel: "Start",
+    where: "cloud",
+    deadline: T0 + 9 * MIN + 50_000,
+  });
 const second = question({ id: "q2", summary: "Send the holiday budget to Sam?", details: [], approveLabel: "Send", where: "cloud", deadline: T0 + 45_000 });
 const picture = { status: "ready", url: "data:image/jpeg;base64,AAAA", at: T0 - 12_000, width: 720, height: 450 } as const;
 
@@ -60,11 +74,17 @@ export const states: Record<string, Partial<AppState>> = {
   unreachable: { conn: "unreachable" },
   "look-only": { level: "view_only" },
   working: { tasks: [job({ steps })], shot: picture },
+  "working-real": { tasks: [job({ steps: [{ n: 4, text: "I'm working on it.", done: false }] })], shot: picture },
+  stopping: { tasks: [job({ steps, stopping: true })], shot: picture },
+  "stop-failed": { tasks: [job({ steps, stopError: "It may still be running. Your computer didn't answer in time." })], shot: picture },
   paused: { tasks: [job({ status: "waiting", steps, result: "You moved the mouse, so I paused. Press Resume to carry on." })] },
+  start: { tasks: [job({ status: "waiting", question: "start" })], questions: [startQuestion()] },
   question: { tasks: [job({ steps })], questions: [question()] },
+  "question-asked": { tasks: [job({ mode: "ask", status: "waiting", question: "q1" })], questions: [question()] },
   "questions-two": { questions: [question(), second] },
   "question-look-only": { level: "view_only", questions: [question()] },
   done: { tasks: [ended()], shot: picture },
+  partly: { tasks: [ended({ mode: "ask", question: "q1", partly: true, steps: [], result: "Moved 6 files to Bills." })], shot: picture },
   stopped: { tasks: [ended({ status: "stopped", result: "Stopped. Nothing was moved." })], shot: picture },
   failed: { tasks: [ended({ status: "failed", result: "I stopped because you've reached your spending limit for cloud AI." })] },
   answer: { tasks: [ended({ text: "When is my electricity bill due?", mode: "ask", steps: [], result: "On 28 December. I read it in Electricity.pdf, in your Downloads folder." })] },

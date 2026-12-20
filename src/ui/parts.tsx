@@ -5,7 +5,7 @@ import { Animated, Image, Pressable, StyleSheet, Text, View, type PressableProps
 import type { Shot } from "../state/app";
 import { IconGo, IconUp } from "./icons";
 import { SHADOW, TOUCH, type, useLook } from "./theme";
-import { useBreath } from "./useApp";
+import { useBreath, useLarge } from "./useApp";
 import { ago } from "./when";
 
 // ------------------------------------------------------------------- text
@@ -97,6 +97,18 @@ export function Dot({ color, live = false }: { color: string; live?: boolean }) 
   return <Animated.View style={[s.dot, { backgroundColor: color, opacity: breath }]} importantForAccessibility="no" />;
 }
 
+/** A dot in the middle of the first line beside it, however large that text is. */
+export function Mark({ v = "text", color, live }: { v?: keyof typeof type; color: string; live?: boolean }) {
+  return (
+    <View style={s.mark}>
+      <T v={v} style={s.noWidth}>
+        {" "}
+      </T>
+      <Dot color={color} live={live} />
+    </View>
+  );
+}
+
 export function Hair({ style }: { style?: StyleProp<ViewStyle> }) {
   const k = useLook();
   return <View style={[s.hair, { backgroundColor: k.line }, style]} />;
@@ -107,9 +119,10 @@ export function Feet({ children }: { children: React.ReactNode }) {
   return <View style={s.feet}>{children}</View>;
 }
 
-/** One line that leads somewhere. */
+/** One line that leads somewhere. Its note goes under it when the text is large. */
 export function Row({ label, text, note, onPress, dot, line }: { label: string; text: string; note?: string; onPress(): void; dot?: string; line?: boolean }) {
   const k = useLook();
+  const large = useLarge();
   return (
     <Pressable
       accessibilityRole="button"
@@ -118,13 +131,22 @@ export function Row({ label, text, note, onPress, dot, line }: { label: string; 
       style={({ pressed }) => [s.row, line && [s.lined, { borderTopColor: k.line }], pressing(false, pressed)]}
     >
       {dot && <Dot color={dot} />}
-      <T v="name" style={s.rowText} numberOfLines={2}>
-        {text}
-      </T>
-      {note ? (
-        <T v="small" tone="quiet" style={s.rowNote}>
-          {note}
+      <View style={s.rowText}>
+        <T v="name" numberOfLines={2}>
+          {text}
         </T>
+        {large && note && (
+          <T v="small" tone="quiet">
+            {note}
+          </T>
+        )}
+      </View>
+      {note ? (
+        !large && (
+          <T v="small" tone="quiet" style={s.rowNote}>
+            {note}
+          </T>
+        )
       ) : (
         <IconGo color={k.quiet} />
       )}
@@ -227,6 +249,8 @@ const s = StyleSheet.create({
   words: { minHeight: TOUCH, justifyContent: "center", paddingVertical: 4 },
   round: { alignItems: "center", justifyContent: "center" },
   dot: { width: 8, height: 8, borderRadius: 4 },
+  mark: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start" },
+  noWidth: { width: 0 },
   hair: { height: 1 },
   lined: { borderTopWidth: 1 },
   feet: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 20, paddingVertical: 4 },

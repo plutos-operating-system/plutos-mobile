@@ -4,7 +4,7 @@ import React from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import type { App, AppState } from "../state/app";
 import { Panel, Place, Sky } from "./Hill";
-import { Button, Dot, Quiet, T } from "./parts";
+import { Button, Mark, Quiet, T } from "./parts";
 import { font, type, useLook } from "./theme";
 import { useBack } from "./useApp";
 
@@ -84,7 +84,7 @@ export function Pairing({ app, state }: Props) {
         </View>
         <T style={s.compare}>Your computer shows four numbers too. If they're the same, choose Allow there.</T>
         <View style={s.waiting} accessible accessibilityRole="text">
-          <Dot color={k.mint} live />
+          <Mark v="small" color={k.mint} live />
           <T v="small" tone="quiet" style={s.shrink}>
             Waiting for your computer
           </T>
@@ -136,6 +136,6 @@ const s = StyleSheet.create({
   code: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 26, paddingTop: 4 },
   digit: { fontVariant: ["tabular-nums"] },
   compare: { marginTop: 16 },
-  waiting: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 16 },
+  waiting: { flexDirection: "row", gap: 9, marginTop: 16 },
   different: { paddingBottom: 4 },
 });

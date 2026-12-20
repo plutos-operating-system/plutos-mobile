@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, Animated, BackHandler, Easing, Keyboard, Platform } from "react-native";
+import { AccessibilityInfo, Animated, BackHandler, Easing, Keyboard, Platform, useWindowDimensions } from "react-native";
 import type { App, AppState } from "../state/app";
 import { motion } from "./theme";
 
@@ -17,6 +17,11 @@ export function useNow(ms = 1000): number {
     return () => clearInterval(id);
   }, [ms]);
   return t;
+}
+
+/** Whether the phone's text is so large that two things don't fit side by side. */
+export function useLarge(): boolean {
+  return useWindowDimensions().fontScale > 1.3;
 }
 
 // ----------------------------------------------------------------- motion

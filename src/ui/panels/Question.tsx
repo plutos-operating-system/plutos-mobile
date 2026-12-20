@@ -2,8 +2,9 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 import type { Question as Q } from "../../state/app";
 import { Panel } from "../Hill";
-import { Button, Dot, Hair, Quiet, T, Words } from "../parts";
+import { Button, Hair, Mark, Quiet, T, Words } from "../parts";
 import { useLook } from "../theme";
+import { useLarge } from "../useApp";
 import { left } from "../when";
 
 interface Props {
@@ -22,6 +23,7 @@ const WHERE = { device: "Needs your OK, on this computer", cloud: "Needs your OK
 /** Plutos needs a yes or a no before it changes something. */
 export function Question({ q, now, live, can, onAnswer, onPairAgain, onOther }: Props) {
   const k = useLook();
+  const large = useLarge();
   const wait = q.busy !== undefined || !live;
   // In the place of the blue button: why there is none.
   const not = !can ? "This phone can only look. Answer on your computer." : q.onComputer ? "You can only say yes to this one at your computer." : null;
@@ -29,13 +31,15 @@ export function Question({ q, now, live, can, onAnswer, onPairAgain, onOther }: 
     <Panel
       head={
         <View style={s.meta}>
-          <Dot color={k.coral} />
-          <T v="small" tone="quiet" style={s.where}>
-            {q.where ? WHERE[q.where] : "Needs your OK"}
-          </T>
-          <T v="small" tone="quiet">
-            {left(q.deadline - now)}
-          </T>
+          <Mark v="small" color={k.coral} />
+          <View style={[s.where, !large && s.side]}>
+            <T v="small" tone="quiet" style={!large && s.where}>
+              {q.where ? WHERE[q.where] : "Needs your OK"}
+            </T>
+            <T v="small" tone="quiet">
+              {left(q.deadline - now)}
+            </T>
+          </View>
         </View>
       }
       line={not !== null}
@@ -88,7 +92,8 @@ export function Question({ q, now, live, can, onAnswer, onPairAgain, onOther }: 
 }
 
 const s = StyleSheet.create({
-  meta: { flexDirection: "row", alignItems: "center", gap: 9 },
+  meta: { flexDirection: "row", gap: 9 },
+  side: { flexDirection: "row", gap: 9 },
   where: { flex: 1 },
   title: { marginTop: 10 },
   details: { marginTop: 14 },

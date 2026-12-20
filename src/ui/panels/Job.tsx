@@ -2,15 +2,17 @@ import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { Step, Task } from "../../state/app";
 import { Panel } from "../Hill";
-import { Dot, Feet, Hair, T, Words } from "../parts";
+import { Feet, Hair, Mark, T, Words } from "../parts";
 import { useLook } from "../theme";
+import { useLarge } from "../useApp";
 import { clock } from "../when";
 
 /** What was asked, and when. */
 export function Asked({ job }: { job: Task }) {
+  const large = useLarge();
   return (
-    <View style={s.asked}>
-      <T v="small" tone="quiet" style={s.fill}>
+    <View style={!large && s.asked}>
+      <T v="small" tone="quiet" style={!large && s.fill}>
         {job.text}
       </T>
       <T v="small" tone="quiet">
@@ -24,9 +26,7 @@ function Line({ text, now }: { text: string; now: boolean }) {
   const k = useLook();
   return (
     <View style={s.step} accessible accessibilityLabel={`${text}, ${now ? "now" : "done"}`} accessibilityLiveRegion={now ? "polite" : "none"}>
-      <View style={s.dot}>
-        <Dot color={now ? k.mint : k.rest} live={now} />
-      </View>
+      <Mark color={now ? k.mint : k.rest} live={now} />
       <T v={now ? "strong" : "text"} tone={now ? "ink" : "quiet"} style={s.fill}>
         {text}
       </T>
@@ -55,8 +55,10 @@ export function StopButton({ onStop, live, as: As = Words }: { onStop(): Promise
   return <As label={stopping ? "Stopping…" : "Stop"} tone="quiet" disabled={stopping || !live} onPress={stop} />;
 }
 
+/** Room under the newest step. */
+const GAP = 14;
 /** Five steps are in sight, the newest last. */
-const STEPS = 5 * 36;
+const STEPS = 5 * 36 + GAP;
 
 interface Props {
   job: Task;
@@ -86,7 +88,7 @@ export function Job({ job, live, can, onSee, onStop, rows }: Props) {
       most={STEPS}
       follow={!waits}
       line
-      gap={14}
+      gap={GAP}
       foot={
         screen || rows ? (
           <>
@@ -118,6 +120,5 @@ const s = StyleSheet.create({
   asked: { flexDirection: "row", gap: 14 },
   title: { paddingBottom: 12 },
   step: { flexDirection: "row", gap: 13, paddingVertical: 6 },
-  dot: { height: 22, justifyContent: "center" },
   waits: { marginTop: 8 },
 });

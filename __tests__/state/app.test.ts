@@ -1092,6 +1092,45 @@ describe("a connection that comes and goes", () => {
     expect(p.app.get().tasks).toMatchObject([{ status: "lost" }]);
     p.app.dispose();
   });
+  // Someone said no to both at the computer while the phone was away. The job on the screen makes the phone look twice.
+  it.each([
+    ["it looks again", undefined],
+    ["the link's ten minutes are over", "expired"],
+  ])("what this phone may have missed stays unknown while it asks who you are, also when %s", async (_name, then) => {
+    const here = { ok: true, res: { type: "status", data: status() } } as const;
+    const p = await start(null, (req) => (req.type === "subscribe" ? here : req.type === "ask" ? { ok: true, res: { type: "needs_approval", data: bills } } : computer()(req)));
+    await p.app.sendTask("Put my bills in one folder", "ask");
+    await p.app.sendTask("x", "do");
+    let finish!: () => void;
+    p.d.approvalKey.sign = () => new Promise((r) => (finish = () => r({ ok: false, error: "cancelled" })));
+    back(p, {});
+    const answering = p.app.answer("q9", true);
+    await after(10_000);
+    if (then) emit(p.app, closed("q9", then));
+    expect(p.app.get().questions).toMatchObject([{ id: "q9", busy: "approve" }]);
+    finish();
+    await answering;
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks).toMatchObject([{ mode: "ask", status: "lost" }, { mode: "do", status: "lost" }]);
+    expect(p.app.get().tasks[0]!.result).toBeUndefined();
+    p.app.dispose();
+  });
+  it("a question that comes again after all is open, also while this phone asks who you are", async () => {
+    const p = await start(null, (req) => (req.type === "ask" ? { ok: true, res: { type: "needs_approval", data: bills } } : computer()(req)));
+    await p.app.sendTask("Put my bills in one folder", "ask");
+    let finish!: () => void;
+    p.d.approvalKey.sign = () => new Promise((r) => (finish = () => r({ ok: false, error: "cancelled" })));
+    back(p, {});
+    const answering = p.app.answer("q9", true);
+    await after(4_000);
+    emit(p.app, { type: "question", data: { ...bills, expires_in_secs: 500 } });
+    finish();
+    await answering;
+    expect(p.app.get().questions).toMatchObject([{ id: "q9" }]);
+    expect(p.app.get().questions[0]!.busy).toBeUndefined();
+    expect(p.app.get().tasks).toMatchObject([{ status: "waiting" }]);
+    p.app.dispose();
+  });
   it("a yes whose answer got lost isn't the end of the job", async () => {
     const p = await start(null, (req) => (req.type === "approve" ? { ok: false, why: "Your computer didn't answer in time.", lost: true } : computer()(req)));
     await run(p, "x");

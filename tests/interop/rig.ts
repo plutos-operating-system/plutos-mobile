@@ -134,12 +134,12 @@ export class Rig {
     await waitFor("the link to subscribe", () => subscribed() > before);
   }
 
-  /** Ends the link, as when the computer is shut down. */
-  async stopLink() {
+  /** Ends the link: SIGTERM as at a shutdown, SIGKILL without a word. */
+  async stopLink(signal: "SIGTERM" | "SIGKILL") {
     const linkd = this.linkd;
     if (!linkd || linkd.exitCode !== null || linkd.signalCode !== null) return;
     const gone = new Promise((r) => linkd.once("exit", r));
-    linkd.kill("SIGTERM");
+    linkd.kill(signal);
     await gone;
   }
 

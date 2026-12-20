@@ -187,10 +187,9 @@ describe("the phone app against the real link and relay", () => {
     if (!denied.ok) expect(denied.why).toBe("This phone can only look, not change anything.");
     expect((await c.client.request({ type: "status" })).ok).toBe(true);
 
-    // Removing the phone: the app is told, and nothing it sends is answered.
+    // Removing the phone ends its connection, and nothing it sends is answered.
     expect(await rig.remove(id)).toBe(true);
-    await waitFor("the removed state", () => c.client.state === "removed");
-    expect(c.states.at(-1)).toBe("removed");
+    await waitFor("the end of the connection", () => c.client.state === "unreachable");
     c.client.stop();
 
     // A fresh connection by the removed phone gets no reply at all.
@@ -294,19 +293,22 @@ describe("the phone app against the real link and relay", () => {
     expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);
   });
 
-  // The relay keeps the phone's line open when the computer goes, and only says that it left.
-  it("when the computer goes away the app notices, and it's back when the computer is", async () => {
-    const phone = await pairPhone("Pixel 12");
+  // At a shutdown the link tells its phones what it also tells one that is removed. When the computer falls asleep,
+  // or loses its network, it tells nothing: the relay keeps the phone's line open, and only hints that the other side left.
+  it.each([
+    ["shuts down", "SIGTERM"],
+    ["is cut off", "SIGKILL"],
+  ] as const)("when the computer %s the app notices, and it's back when the computer is", async (how, signal) => {
+    const phone = await pairPhone(`Pixel that ${how}`);
     const app = await open(phone);
     await waitFor("the connection to go live", () => app.get().conn === "live");
-    await rig.stopLink();
+    await rig.stopLink(signal);
     try {
       await waitFor("the app to notice", () => app.get().conn !== "live");
     } finally {
       await rig.startLink();
     }
     await waitFor("the connection to be back", () => app.get().conn === "live", 30_000);
-    app.dispose();
     expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);
   });
 

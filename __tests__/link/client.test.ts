@@ -1,5 +1,6 @@
 import { LinkClient, type ConnState } from "../../src/link/client";
 import type { Incoming } from "../../src/link/protocol";
+import { LinkError, RoomSocket } from "../../src/link/room";
 import { rawStaticKey } from "../../src/noise/noise";
 
 // A LinkClient that is already live over a stand-in channel; connect() is
@@ -9,7 +10,7 @@ function live() {
   const states: ConnState[] = [];
   const statuses: object[] = [];
   const c = new LinkClient(
-    { relay: "wss://relay.example", room: "00".repeat(16), computerKey: new Uint8Array(32), key: rawStaticKey(new Uint8Array(32).fill(1)) },
+    { relay: "wss://relay.example", room: "00".repeat(16), computerKey: rawStaticKey(new Uint8Array(32).fill(2)).publicKey, key: rawStaticKey(new Uint8Array(32).fill(1)) },
     { onState: (s) => states.push(s), onHello() {}, onEvent() {}, onStatus: (s) => statuses.push(s) },
   );
   const sent: { id: number; req: { type: string } }[] = [];
@@ -96,6 +97,29 @@ describe("coming back after a while away", () => {
     c.stop();
     await jest.advanceTimersByTimeAsync(6_000);
     expect(connect).not.toHaveBeenCalled();
+  });
+});
+
+// The computer's link says "revoked" to a phone that is removed there. It also says it to every phone when it ends,
+// as at a shutdown. Then it's back later, and still knows this phone.
+describe("a goodbye from the computer", () => {
+  it("means that it's out of reach, whatever the reason, and the phone goes on trying", async () => {
+    const { chan, states, connect, receive } = live();
+    receive({ kind: "ev", ev: { type: "revoked" } });
+    expect(chan.close).toHaveBeenCalled();
+    expect(states).toEqual(["unreachable"]);
+    await jest.advanceTimersByTimeAsync(1_001);
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+  it("stays that way until the computer answers again", async () => {
+    const { states, connect, receive } = live();
+    connect.mockRestore();
+    const sock = { send: jest.fn(), close: jest.fn(), next: jest.fn(() => Promise.reject(new LinkError("no-reply", "No answer."))) };
+    jest.spyOn(RoomSocket, "open").mockResolvedValue(sock as unknown as RoomSocket);
+    receive({ kind: "ev", ev: { type: "revoked" } });
+    await jest.advanceTimersByTimeAsync(20_000);
+    expect(sock.next.mock.calls.length).toBeGreaterThan(2);
+    expect(states).toEqual(["unreachable"]);
   });
 });
 

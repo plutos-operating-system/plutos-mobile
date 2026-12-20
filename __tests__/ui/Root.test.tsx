@@ -16,7 +16,7 @@ test("follows the app through its boot states", async () => {
     ["pairing-code", "Do the codes match?"],
     ["pair-failed", "Pairing didn't work"],
     ["rest-empty", "Nothing needs you"],
-    ["removed", "This phone was removed"],
+    ["unreachable", "Can't reach your computer"],
   ];
   for (const [name, text] of seen) {
     await act(async () => f.set({ boot: { name: "main" }, conn: "live", ...states[name] }));

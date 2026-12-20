@@ -28,13 +28,23 @@ const PICTURES = {
 /** A phone on its side has no room under the sky: the panel goes beside it. */
 export const sideways = (width: number, height: number) => width > height && height < 500;
 
-/** How far the hill rises for a panel whose top edge is at `top`. */
-export function rise(top: number | null, height: number): number {
+/** The picture grows as it rises: from its top edge, by 1 / (0.853 of its height) for each point. */
+const GROW = 0.853;
+
+/** How far the hill rises for a panel whose top edge is at `top`, with no more than `most` to go. */
+export function rise(top: number | null, height: number, most = Infinity): number {
   if (top === null || height <= 0) return 0;
-  return Math.min(0.12 * height, Math.max(0, 0.55 * (0.7 * height - top)));
+  return Math.min(0.12 * height, most, Math.max(0, 0.55 * (0.7 * height - top)));
 }
 
-type Is = { top: number | null; dim: boolean };
+/** How far it can rise before the tree is behind the words, which end at `words`. */
+export function headroom(words: number, width: number, height: number): number {
+  const picture = Math.max(height, (width * 16) / 9); // it covers the screen, and is cut at both ends if that is wider
+  const tree = (height - picture) / 2 + 0.4 * picture;
+  return Math.max(0, (tree - 10 - words) / (1 - tree / (GROW * height)));
+}
+
+type Is = { top: number | null; words: number; dim: boolean };
 const Tell = createContext<(is: Is) => void>(() => {});
 
 /** The wallpaper, once, behind every screen. */
@@ -44,9 +54,9 @@ export function Hill({ children }: { children: React.ReactNode }) {
   const screen = useWindowDimensions();
   const [box, setBox] = useState<{ width: number; height: number } | null>(null);
   const { width, height } = box ?? screen;
-  const [is, setIs] = useState<Is>({ top: null, dim: false });
+  const [is, setIs] = useState<Is>({ top: null, words: 0, dim: false });
   const side = sideways(width, height);
-  const up = side ? 0 : rise(is.top, height);
+  const up = side ? 0 : rise(is.top, height, headroom(is.words, width, height));
   const [raise] = useState(() => new Animated.Value(0));
   const [veil] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -59,7 +69,7 @@ export function Hill({ children }: { children: React.ReactNode }) {
   }, [up, is.dim, still, raise, veil]);
   // It grows from its top edge. Scaling goes from the middle, so part of that is a smaller move up.
   const most = Math.max(1, 0.12 * height);
-  const grow = 0.853 * Math.max(1, height);
+  const grow = GROW * Math.max(1, height);
   const transform = [
     { translateY: raise.interpolate({ inputRange: [0, most], outputRange: [0, -most + (most / grow) * (height / 2)] }) },
     { scale: raise.interpolate({ inputRange: [0, most], outputRange: [1, 1 + most / grow] }) },
@@ -120,8 +130,9 @@ export function Place({ id, sky, children, under, dim = false, more = false, onH
   const { width, height } = useWindowDimensions();
   const side = sideways(width, height);
   const [top, setTop] = useState<number | null>(null);
+  const [words, setWords] = useState(0);
   const has = !!children;
-  useEffect(() => tell({ top: has ? top : null, dim }), [tell, has, top, dim]);
+  useEffect(() => tell({ top: has ? top : null, words, dim }), [tell, has, top, words, dim]);
 
   const below = keyboard ? 12 : Math.max(16, inset.bottom + (Platform.OS === "android" ? 10 : 0));
   const panel = has && (
@@ -151,7 +162,7 @@ export function Place({ id, sky, children, under, dim = false, more = false, onH
         </View>
       ) : (
         <View pointerEvents="box-none" style={[s.column, { paddingTop: inset.top + 17, paddingBottom: below }]}>
-          <View pointerEvents="box-none" style={s.sky}>
+          <View pointerEvents="box-none" style={s.sky} onLayout={(e) => setWords(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
             {sky}
           </View>
           <View pointerEvents="none" style={s.air} />

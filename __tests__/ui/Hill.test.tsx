@@ -1,7 +1,7 @@
 import React from "react";
 import { Text, useWindowDimensions } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Hill, Place, rise, room, sideways } from "../../src/ui/Hill";
+import { headroom, Hill, Place, rise, sideways } from "../../src/ui/Hill";
 
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions");
 const size = (width: number, height: number) => (useWindowDimensions as unknown as jest.Mock).mockReturnValue({ width, height, scale: 2, fontScale: 1 });
@@ -19,13 +19,13 @@ test("the hill rises for a tall panel, a little, and never for a small one", () 
 
 test("the tree never comes up behind the words", () => {
   // The smallest phone: the tree starts at 256 of 640.
-  const up = room(230, 360, 640);
+  const up = headroom(230, 360, 640);
   expect(up).toBeGreaterThan(0);
   expect(256 * (1 + up / (0.853 * 640)) - up).toBeCloseTo(240, 0); // where the tree is then: 10 under the words
   expect(rise(280, 640)).toBeGreaterThan(up);
   expect(rise(280, 640, up)).toBe(up);
-  expect(room(300, 360, 640)).toBe(0); // long words in large text: the hill stays where it is
-  expect(rise(480, 844, room(150, 390, 844))).toBe(rise(480, 844)); // an ordinary phone has room enough
+  expect(headroom(300, 360, 640)).toBe(0); // long words in large text: the hill stays where it is
+  expect(rise(480, 844, headroom(150, 390, 844))).toBe(rise(480, 844)); // an ordinary phone has room enough
 });
 
 test("only a phone on its side puts the words beside the panel", () => {

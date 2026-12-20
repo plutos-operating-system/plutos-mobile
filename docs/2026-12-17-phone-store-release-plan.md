@@ -21,7 +21,7 @@ Test tracks with invited people don't need the review, so they come first.
 | What | Where |
 |---|---|
 | App icon for both phones, from the brand drawing. Before this, Android had the template's robot and the iPhone had none | `scripts/icons.sh` |
-| Launch screens on the app's own dark colour. Before this, the iPhone's said "Powered by React Native" | `ios/Plutos/LaunchScreen.storyboard`, `android/…/values*/styles.xml` |
+| Launch screens on the wallpaper's blue, dark at night (since the new look of 20 December; on a dark ground until then). Before this, the iPhone's said "Powered by React Native" | `ios/Plutos/LaunchScreen.storyboard`, `android/…/values*/styles.xml` |
 | One version number, in `package.json` (0.5.0, the roadmap's version for the phone app). The build number is given at build time | `android/app/build.gradle`, `project.pbxproj` |
 | Android release signing from the environment. With no key, a release build is unsigned; before this, it was signed with the public debug key | `android/app/build.gradle` |
 | A screen that fails to draw shows "Something went wrong" and a way back, instead of closing the app | `src/ui/Crash.tsx` |
@@ -37,7 +37,7 @@ Test tracks with invited people don't need the review, so they come first.
 | iPhone build tools: CI builds with Xcode 26, and Apple has required [Xcode 26 and the version 26 SDK since 28 April 2026](https://developer.apple.com/news/upcoming-requirements/) | `.github/workflows/ci.yml`, job `mobile-ios` |
 | Permission texts for the camera and Face ID | `ios/Plutos/Info.plist` |
 | iPhone privacy manifest: no tracking, no collected data, and a reason for each system function the libraries use | `ios/Plutos/PrivacyInfo.xcprivacy` |
-| Demo mode is one tap from the first screen, needs no computer, account or network, and is labelled on every screen | `src/ui/Welcome.tsx`, `src/ui/DemoBanner.tsx` |
+| Demo mode is one tap from the first screen, needs no computer, account or network, and calls itself a pretend computer | `src/ui/Welcome.tsx`, `src/ui/Home.tsx` |
 | Screen reader labels, text that grows with the phone's setting, WCAG AA contrast | `src/ui/theme.ts`, `__tests__/ui/a11y.test.tsx` |
 
 ### Decided by the founder on 17 December, and done
@@ -46,8 +46,8 @@ Test tracks with invited people don't need the review, so they come first.
 |---|---|---|
 | D3: replace ML Kit | Android reads the QR code with the app's own reader: a camera output built on ZXing (`com.google.zxing:core`, plain Java, no dependencies, no network code). ML Kit, and with it Play services, Firebase and Google's data transport, is gone from the app. CI fails if any of them comes back. Pasting the link works as before | `modules/qr-scanner/`, `src/ui/Scanner.tsx`, `.github/workflows/ci.yml` (job `android`) |
 | D4: phones only | The iPhone project is iPhone only (`TARGETED_DEVICE_FAMILY = 1`); it still runs on an iPad in a phone-sized window. Android lists no screen sizes, so it neither claims tablets nor shuts them out | `ios/Plutos.xcodeproj/project.pbxproj`, `ios/Plutos/Info.plist`, `__tests__/release/native.test.ts` |
-| D6: "Report this answer" | Next to each final answer from the assistant. It opens the person's email app (or a web form) with an empty report; the answer is added only if the person chooses. Where it goes is one constant, `REPORT_ANSWER_TO` in `src/config.ts`, set to the founder's email address for reports (F10) | `src/ui/report.ts`, `src/ui/Tasks.tsx` |
-| The iPhone end-to-end flows | The task field has the test id `task-field` on both phones, and the flows find it by that, not by its placeholder, which an iPhone doesn't show to Maestro | `src/ui/Tasks.tsx`, `e2e/*.yaml` |
+| D6: "Report this answer" | Next to each final answer from the assistant. It opens the person's email app (or a web form) with an empty report; the answer is added only if the person chooses. Where it goes is one constant, `REPORT_ANSWER_TO` in `src/config.ts`, set to the founder's email address for reports (F10) | `src/ui/report.ts`, `src/ui/panels/End.tsx` |
+| The iPhone end-to-end flows | The task field has the test id `task-field` on both phones, and the flows find it by that, not by its placeholder, which an iPhone doesn't show to Maestro | `src/ui/panels/Ask.tsx`, `e2e/*.yaml` |
 
 ### Still to do
 
@@ -62,7 +62,7 @@ Test tracks with invited people don't need the review, so they come first.
 | C7 | **Check the final Android package again at each upload.** Checked on 17 December in an unsigned release build for real phones (arm64) and emulators (x86_64): every native library meets the [16 KB memory page rule](https://developer.android.com/guide/practices/page-sizes) that Play enforces from 1 February 2027. Permissions: internet, camera and fingerprint, plus network state (it came from ML Kit then; since ML Kit's removal it comes from CameraX's video part, through `androidx.media3`, and is a normal permission that sends nothing). A permission for reading where an install came from, which a library brought in, is now removed | A library update can change both | Nothing |
 | C8 | ~~iPad.~~ **Done**: iPhone only (see above), so Apple doesn't ask for iPad screenshots | | |
 | C9 | **Push notifications** (the design's section 7) | See section 2 | The relay, F5 |
-| C10 | **A light look.** The app is dark always, by design (`src/ui/theme.ts`) | No store asks for it | Founder's wish only |
+| C10 | ~~A light look.~~ **Done** on 20 December with the new look: the app is light or dark as the phone is (`src/ui/theme.ts`) | | |
 | C11 | **First TestFlight upload: read Apple's email.** The camera library contains microphone code the app never uses. Apple may ask for a microphone sentence for that alone | Don't add one unless Apple asks: the app doesn't use the microphone | F2 |
 | C12 | **Crash reports.** The app sends none. Both stores show their own crash counts to the developer, which is enough for test tracks and keeps the privacy answers simple | Choose again after the test tracks | Nothing now |
 

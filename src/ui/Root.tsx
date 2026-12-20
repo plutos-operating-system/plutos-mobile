@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { AppState as Lifecycle, StatusBar, StyleSheet, View } from "react-native";
 import type { App } from "../state/app";
-import { Main } from "./Main";
+import { Hill } from "./Hill";
+import { Home } from "./Home";
 import { Invite, PairFailed, Pairing } from "./Pairing";
 import { Removed } from "./Removed";
 import { Scanner } from "./Scanner";
-import { color } from "./theme";
 import { useAppState } from "./useApp";
 import { Welcome } from "./Welcome";
 
-/** The whole app: one screen for each of the app's boot states. */
-export function Root({ app, onScan }: { app: App; onScan?: () => void }) {
+/** The whole app: the hill, and on it one screen for each of the app's boot states. */
+export function Root({ app }: { app: App }) {
   const state = useAppState(app);
   const [scanning, setScanning] = useState(false);
   useEffect(() => {
@@ -20,13 +20,15 @@ export function Root({ app, onScan }: { app: App; onScan?: () => void }) {
     return () => sub.remove();
   }, [app]);
   const b = state.boot;
+  const scan = () => setScanning(true);
+  const canScan = b.name === "welcome" || b.name === "pair-failed";
   let screen: React.ReactNode;
   switch (b.name) {
     case "loading":
       screen = <View style={s.fill} accessible accessibilityLabel="Loading" accessibilityState={{ busy: true }} />;
       break;
     case "welcome":
-      screen = <Welcome app={app} state={state} onScan={onScan ?? (() => setScanning(true))} />;
+      screen = b.problem ? <PairFailed app={app} state={state} onScan={scan} /> : <Welcome app={app} onScan={scan} />;
       break;
     case "invite":
       screen = <Invite app={app} state={state} />;
@@ -35,22 +37,19 @@ export function Root({ app, onScan }: { app: App; onScan?: () => void }) {
       screen = <Pairing app={app} state={state} />;
       break;
     case "pair-failed":
-      screen = <PairFailed app={app} state={state} />;
+      screen = <PairFailed app={app} state={state} onScan={scan} />;
       break;
     case "main":
-    case "demo":
-      screen = state.conn === "removed" ? <Removed app={app} state={state} /> : <Main app={app} state={state} />;
+      screen = state.conn === "removed" ? <Removed app={app} state={state} /> : <Home app={app} state={state} />;
       break;
   }
   return (
-    <View style={s.fill}>
+    <Hill>
       <StatusBar barStyle="light-content" />
       {screen}
-      {scanning && b.name === "welcome" && <Scanner app={app} onClose={() => setScanning(false)} />}
-    </View>
+      {scanning && canScan && <Scanner app={app} onClose={() => setScanning(false)} />}
+    </Hill>
   );
 }
 
-const s = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: color.ground },
-});
+const s = StyleSheet.create({ fill: { flex: 1 } });

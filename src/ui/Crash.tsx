@@ -1,12 +1,13 @@
 import React, { Component, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { Mark } from "./icons";
-import { Button, Page, T } from "./parts";
-import { color } from "./theme";
+import { Panel, Place, Sky } from "./Hill";
+import { Button, T } from "./parts";
+import { day } from "./theme";
 
 /**
  * Stands between a screen that can't be drawn and the whole app closing. It
  * says so and offers to draw it again. Nothing is recorded or sent anywhere.
+ * The wallpaper stays out of it, in case that is what went wrong.
  */
 export class Crash extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -17,21 +18,23 @@ export class Crash extends Component<{ children: ReactNode }, { failed: boolean 
     if (!this.state.failed) return this.props.children;
     return (
       <View style={s.fill}>
-        <Page label="Something went wrong">
-          <Mark size={56} dim />
-          <T v="bootTitle" accessibilityRole="header">
-            Something went wrong
-          </T>
-          <T style={s.lede}>This screen couldn't be shown. Nothing on your computer was changed by this.</T>
-          <Button kind="primary" label="Show it again" onPress={() => this.setState({ failed: false })} style={s.stretch} />
-        </Page>
+        <Place id="crash" sky={<Sky name="Plutos" title="Something went wrong" />}>
+          <Panel
+            foot={
+              <View style={s.foot}>
+                <Button label="Show it again" onPress={() => this.setState({ failed: false })} />
+              </View>
+            }
+          >
+            <T>This screen couldn't be shown. Nothing on your computer was changed by this.</T>
+          </Panel>
+        </Place>
       </View>
     );
   }
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: color.ground },
-  lede: { color: color.quiet, maxWidth: 360 },
-  stretch: { alignSelf: "stretch" },
+  fill: { flex: 1, backgroundColor: day.sky },
+  foot: { paddingTop: 18, paddingBottom: 20 },
 });

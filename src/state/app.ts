@@ -82,13 +82,11 @@ export type Boot =
   | { name: "invite"; replaces?: string }
   | { name: "pairing"; stage: "connecting" | "code"; code?: string; computer?: string }
   | { name: "pair-failed"; reason: string; again: boolean }
-  | { name: "main" }
-  | { name: "demo" };
+  | { name: "main" };
 
 export interface AppState {
   boot: Boot;
   conn: ConnState;
-  online: boolean;
   computerName: string;
   level: Level;
   protocol: number;
@@ -134,7 +132,6 @@ export interface Deps {
   forget: () => Promise<void>;
   WS?: typeof WebSocket;
   now: () => number;
-  online: () => boolean;
   deviceName: () => Promise<string>;
   /** Makes the connection; demo mode can stand in. Defaults to a LinkClient. */
   connection?: (cfg: ClientConfig, ev: ClientEvents) => Connection;
@@ -149,7 +146,6 @@ export function rnDeps(): Deps {
     save: savePairing,
     forget: forgetPairing,
     now: () => Date.now(),
-    online: () => true,
     deviceName: () => getDeviceName(),
     approvalKey,
   };
@@ -178,7 +174,6 @@ function initial(deps: Deps): AppState {
   return {
     boot: { name: "loading" },
     conn: "connecting",
-    online: deps.online(),
     computerName: "",
     level: "view_and_approve",
     protocol: 1,
@@ -341,13 +336,8 @@ export class App {
     this.awayAt = null;
     // What ended before the person left, they have seen. What ended meanwhile, they haven't.
     const seen = (t: Task) => left !== null && away >= REST_AFTER_MS && !going(t) && (t.endedAt ?? 0) <= left;
-    this.set({ online: this.deps.online(), tasks: this.state.tasks.map((t) => (seen(t) ? { ...t, away: true } : t)) });
+    this.set({ tasks: this.state.tasks.map((t) => (seen(t) ? { ...t, away: true } : t)) });
     this.client?.nudge(away);
-  }
-
-  setOnline(online: boolean) {
-    this.set({ online });
-    if (online) this.client?.nudge();
   }
 
   private startTicks() {
@@ -435,20 +425,20 @@ export class App {
       }
       const message =
         err?.reason === "no-reply"
-          ? "The computer didn't answer. The QR may have expired (it lasts 5 minutes) or already been used. Make a new one in Plutos settings."
+          ? "The computer didn't answer. The code may have expired (it lasts 5 minutes) or already been used. Make a new one on your computer."
           : err?.reason === "denied"
-            ? "The computer didn't allow this phone. If you meant to, make a new QR and try again."
+            ? "The computer didn't allow this phone. If you meant to, make a new code and try again."
             : err?.reason === "network"
-              ? "Couldn't reach the relay. Check this phone's connection and try again."
+              ? "This phone couldn't get through. Check its internet connection and try again."
               : err?.reason === "wrong-computer"
-                ? "This isn't the computer in the QR. Nothing was paired."
+                ? "Another computer answered, not the one in the code. Nothing was paired."
                 : err?.reason === "older"
-                  ? "Update Plutos on your computer"
+                  ? "Plutos on your computer is too old for this app. Update it there, then make a new code."
                   : e instanceof ApprovalKeyError
-                    ? "This phone couldn't make its approval key. Check that a screen lock, fingerprint or face is set up, then try again."
+                    ? "This phone couldn't make the key it needs to say yes. Set up a screen lock, fingerprint or face on it, then try again."
                     : err?.reason === "newer"
-                      ? "This computer needs a newer version of this app."
-                      : "Pairing didn't work. Make a new QR in Plutos settings and try again.";
+                      ? "Your computer has a newer Plutos. Update this app, then try again."
+                      : "Something went wrong on the way. Make a new code on your computer and try again.";
       this.set({ boot: { name: "pair-failed", reason: message, again: err?.reason === "network" } });
     } finally {
       this.abort = null;
@@ -666,7 +656,7 @@ export class App {
       case "expired":
         return this.endTask(job.id, "failed", RAN_OUT);
       default:
-        return this.endTask(job.id, "lost", "It was answered, or ran out of time, while this phone wasn't connected.");
+        return this.endTask(job.id, "lost"); // it ended while this phone wasn't there
     }
   }
 

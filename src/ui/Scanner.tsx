@@ -71,8 +71,12 @@ export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
   const [link, setLink] = useState("");
   useBack(onClose);
 
+  // The phone's own question is in front: until it is answered, nothing was refused.
+  const [asking, setAsking] = useState(!hasPermission && canRequestPermission);
   useEffect(() => {
-    if (!hasPermission && canRequestPermission) requestPermission().catch(() => {});
+    if (!asking) return;
+    const answered = () => setAsking(false);
+    requestPermission().then(answered, answered);
     // Ask once, when the scanner opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -101,7 +105,7 @@ export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
     const id = setTimeout(() => setNone(true), FIND_MS);
     return () => clearTimeout(id);
   }, [canScan, works]);
-  const point = canScan || (works && !none);
+  const point = asking || canScan || (works && !none);
 
   const why = !hasPermission
     ? "Plutos needs the camera to scan the code. Allow it in this phone's settings."
@@ -140,7 +144,7 @@ export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
           <Words white label="Use this link" onPress={() => link.trim() && use(link)} style={s.use} />
         </View>
       )}
-      {hasPermission ? (
+      {asking || hasPermission ? (
         <White label="Cancel" onPress={onClose} />
       ) : (
         <>

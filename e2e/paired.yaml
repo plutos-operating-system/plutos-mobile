@@ -1,11 +1,10 @@
-# Pair with the real desktop link (pikko-linkd through plutos-relay), send a
-# task and see its step and a question. Run it through run-paired.sh, which
+# Pair with the real desktop link (pikko-linkd through plutos-relay), ask for
+# something, say no to the question that comes, and see the job's step. Run it through run-paired.sh, which
 # starts the rig, allows the pairing code and passes -e LINK=<pairing link>
 # (a bare fragment in characters Maestro can type key by key: e2e/typeable.ts).
 # Pairing makes the approval key without any prompt; nothing before the end
-# asks for the PIN or a fingerprint. It stops at the question showing:
-# approving needs the phone's biometric or PIN, and the signed approve is
-# covered by the interop test.
+# asks for the PIN or a fingerprint. It only says no: saying yes needs the
+# phone's biometric or PIN, and the signed yes is covered by the interop test.
 # LINK has no default here: Maestro applies a flow's env after -e, so a
 # default would replace the real link and type nothing.
 appId: org.plutos.phone
@@ -15,9 +14,9 @@ appId: org.plutos.phone
     permissions:
       all: allow
 - extendedWaitUntil:
-    visible: "Scan the code on your computer"
+    visible: "Scan the code"
     timeout: 120000
-- tapOn: "Scan the code on your computer"
+- tapOn: "Scan the code"
 - extendedWaitUntil:
     visible: "Paste a link"
     timeout: 30000
@@ -29,27 +28,32 @@ appId: org.plutos.phone
     visible: "Pair this phone"
     timeout: 30000
 - tapOn: "Pair this phone"
-# The rig reads the code from the computer's side and allows it. The task
-# field is found by its test id, the same on both phones (an iPhone doesn't
-# show the field's placeholder to Maestro).
+# The rig reads the code from the computer's side and allows it. "Ask Plutos"
+# is there once the phone is connected.
+- extendedWaitUntil:
+    visible: "Ask Plutos"
+    timeout: 120000
+- tapOn: "Ask Plutos"
+# The field by its test id, the same on both phones (an iPhone doesn't show
+# the field's placeholder to Maestro).
 - extendedWaitUntil:
     visible:
       id: "task-field"
-    timeout: 120000
+    timeout: 30000
 - tapOn:
     id: "task-field"
 - inputText: "open the settings page"
-# Send turns on once the phone is connected and there is text.
 - extendedWaitUntil:
     visible:
-      text: "Send task"
+      text: "Send"
       enabled: true
     timeout: 120000
-- tapOn: "Send task"
-- extendedWaitUntil:
-    visible: "Opening the settings page"
-    timeout: 60000
-- tapOn: "Questions.*"
+- tapOn: "Send"
+# The computer takes a step and asks at about the same time: the question is in front.
 - extendedWaitUntil:
     visible: "Delete 5 files?"
+    timeout: 60000
+- tapOn: "Not now"
+- extendedWaitUntil:
+    visible: "Opening the settings page.*"
     timeout: 60000

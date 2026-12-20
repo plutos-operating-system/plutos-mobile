@@ -1062,10 +1062,10 @@ describe("a connection that comes and goes", () => {
     await p.app.sendTask("x", "do");
     back(p, {});
     await after(3_200);
+    lastFirst.mockRestore();
     expect(p.app.get().questions).toEqual([]);
     expect(p.app.get().tasks).toMatchObject([{ status: "lost" }]);
     p.app.dispose();
-    lastFirst.mockRestore();
   });
   it.each([
     ["its time is up without a word from the computer", false],

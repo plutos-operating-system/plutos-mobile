@@ -84,6 +84,16 @@ export function sky(scene: Scene, s: AppState): { title: string; sub?: string } 
   }
 }
 
+/** The lines under a question, without the words its title already says. */
+export function linesOf(q: { summary: string; details: string[] }): string[] {
+  const at = q.summary.indexOf(": ");
+  const title = q.summary.slice(at + 2);
+  return q.details.map((d) => {
+    const rest = at > 0 && d.startsWith(title) ? d.slice(title.length).replace(/^\./, "") : "";
+    return /^\s+\S/.test(rest) ? rest.trim() : d;
+  });
+}
+
 /** What came of a job, without the word the sky already says. */
 export function said(t: Task): string {
   const result = t.result?.trim() ?? "";

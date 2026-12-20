@@ -242,7 +242,7 @@ describe("the demo computer", () => {
     expect(events).toEqual([
       { type: "progress", data: { phase: "running", step: 1, text: "Looking in Downloads" } },
       { type: "progress", data: { phase: "running", step: 2, text: "Reading Electricity.pdf" } },
-      { type: "progress", data: { phase: "done", step: 0, text: "On 28 December. I read it in Electricity.pdf, in your Downloads folder." } },
+      { type: "progress", data: { phase: "done", step: 2, text: "On 28 December. I read it in Electricity.pdf, in your Downloads folder." } },
     ]);
     const s = await demo.request({ type: "status" });
     expect(s.ok && s.res.type === "status" && s.res.data.screen_session).toBe(false);

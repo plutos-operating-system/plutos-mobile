@@ -1,5 +1,5 @@
 import type { AppState, Task } from "../../src/state/app";
-import { earlier, lastThing, said, sceneOf, sky, type Pick } from "../../src/ui/scene";
+import { earlier, lastThing, linesOf, said, sceneOf, sky, type Pick } from "../../src/ui/scene";
 import { base, ended, job, question, states, T0 } from "../../tests/ui/fixtures";
 
 const at = (over: Partial<AppState>, pick: Partial<Pick> = {}) => {
@@ -70,6 +70,22 @@ describe("what comes first", () => {
     expect(at({ tasks: [old, long, answer] }, { job: "a" }).scene).toMatchObject({ name: "job", job: { id: "a" }, others: [{ id: "b" }] });
     expect(at({ tasks: [old, long, answer] }, { job: "c" }).scene).toMatchObject({ job: { id: "b" } });
     expect(at({ tasks: [old] }).scene.name).toBe("rest");
+  });
+});
+
+describe("the lines under a question", () => {
+  const lines = (summary: string, ...details: string[]) => linesOf(question({ summary, details }));
+  test("don't say again what the question just said", () => {
+    const rest = "I'll look at your screen, then work towards this step by step. You can stop me any time.";
+    const cloud = "This uses a cloud model. It will see your screen (with passwords hidden).";
+    expect(lines("Use your computer to: Put my bills in one folder", `Put my bills in one folder. ${rest}`, cloud)).toEqual([rest, cloud]);
+    expect(lines("Use your computer to: When is it due?", `When is it due? ${rest}`)).toEqual([rest]);
+    expect(lines("Use your computer to: Write to Sam: I'm late!", `Write to Sam: I'm late! ${rest}`)).toEqual([rest]);
+  });
+  test("are left as they are otherwise", () => {
+    expect(lines("Move 6 bills into one folder?", "Electricity.pdf", "and 3 more")).toEqual(["Electricity.pdf", "and 3 more"]);
+    expect(lines("Use your computer to: Tidy", "Tidying takes a while.")).toEqual(["Tidying takes a while."]);
+    expect(lines("Open: notes", "notes")).toEqual(["notes"]);
   });
 });
 

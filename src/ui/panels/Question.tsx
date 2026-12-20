@@ -1,8 +1,9 @@
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import type { Question as Q, Task } from "../../state/app";
 import { Panel } from "../Hill";
 import { Button, Feet, Hair, Mark, Quiet, T, Words } from "../parts";
+import { linesOf } from "../scene";
 import { useLook } from "../theme";
 import { useLarge } from "../useApp";
 import { left } from "../when";
@@ -29,6 +30,9 @@ const WHERE = { device: "Needs your OK, on this computer", cloud: "Needs your OK
 export function Question({ q, job, now, live, can, onAnswer, onPairAgain, onSee, onStop, onOther }: Props) {
   const k = useLook();
   const large = useLarge();
+  const { height } = useWindowDimensions();
+  // Little height: the two answers share a row, so that what they are about stays in sight.
+  const low = height < 700 && !large && !q.onComputer;
   const wait = q.busy !== undefined || !live;
   // In the place of the blue button: why there is none.
   const not = !can ? "This phone can only look. Answer on your computer." : q.onComputer ? "You can only say yes to this one at your computer." : null;
@@ -60,10 +64,12 @@ export function Question({ q, job, now, live, can, onAnswer, onPairAgain, onSee,
           {not && <T style={s.not}>{not}</T>}
           {can && (
             <>
-              {!q.onComputer && (
-                <Button label={q.busy === "approve" ? "One moment…" : q.approveLabel} disabled={wait} onPress={() => onAnswer(true)} />
-              )}
-              <Quiet label={q.busy === "decline" ? "One moment…" : "Not now"} disabled={wait} onPress={() => onAnswer(false)} />
+              <View testID="answers" style={low && s.row}>
+                {!q.onComputer && (
+                  <Button label={q.busy === "approve" ? "One moment…" : q.approveLabel} disabled={wait} style={low && s.yes} onPress={() => onAnswer(true)} />
+                )}
+                <Quiet label={q.busy === "decline" ? "One moment…" : "Not now"} disabled={wait} style={low && s.no} onPress={() => onAnswer(false)} />
+              </View>
               {!live && (
                 <T v="small" tone="quiet" style={s.waiting}>
                   Waiting for your computer
@@ -87,7 +93,7 @@ export function Question({ q, job, now, live, can, onAnswer, onPairAgain, onSee,
       </T>
       {q.details.length > 0 && (
         <View style={s.details}>
-          {q.details.map((d, i) => (
+          {linesOf(q).map((d, i) => (
             <T key={i} tone="quiet" style={s.detail}>
               {d}
             </T>
@@ -103,13 +109,16 @@ const s = StyleSheet.create({
   side: { flexDirection: "row", gap: 9 },
   where: { flex: 1 },
   title: { marginTop: 10 },
-  details: { marginTop: 14 },
-  detail: { lineHeight: 28 },
+  details: { marginTop: 12 },
+  detail: { lineHeight: 23, paddingVertical: 3 },
   foot: { paddingTop: 22 },
   footNot: { paddingTop: 16 },
   error: { paddingBottom: 14 },
   not: { paddingBottom: 12 },
   waiting: { textAlign: "center", paddingBottom: 10 },
+  row: { flexDirection: "row-reverse", alignItems: "center", paddingBottom: 10 },
+  yes: { flex: 1 },
+  no: { paddingLeft: 0, paddingRight: 26 },
   line: { marginTop: 4 },
   stopError: { paddingTop: 12 },
 });

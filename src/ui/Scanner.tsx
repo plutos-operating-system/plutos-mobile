@@ -58,6 +58,9 @@ class Guard extends Component<{ onFail(): void; children: ReactNode }, { failed:
   }
 }
 
+/** How long the phone gets to find its camera before this says there is none. */
+const FIND_MS = 5000;
+
 export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
   const inset = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -89,7 +92,16 @@ export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
   // Made once per scanner; a failure here only turns scanning off.
   const output = useMemo(() => makeScanOutput((text) => latestUse.current(text)), []);
   const [failed, setFailed] = useState(false);
-  const canScan = hasPermission && !!device && !!output && !failed;
+  const works = hasPermission && !!output && !failed;
+  const canScan = works && !!device;
+  // The phone lists its cameras a moment later, and looks like one without any until then.
+  const [none, setNone] = useState(false);
+  useEffect(() => {
+    if (canScan || !works) return;
+    const id = setTimeout(() => setNone(true), FIND_MS);
+    return () => clearTimeout(id);
+  }, [canScan, works]);
+  const point = canScan || (works && !none);
 
   const why = !hasPermission
     ? "Plutos needs the camera to scan the code. Allow it in this phone's settings."
@@ -101,11 +113,11 @@ export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
     <>
       <View accessible accessibilityRole="header">
         <T v={side ? "skySide" : "sky"} style={s.white}>
-          {canScan ? "Point at the code" : "Scan the code"}
+          {point ? "Point at the code" : "Scan the code"}
         </T>
       </View>
       <T v="sub" style={[s.white, s.sub]}>
-        {canScan ? "It's on your computer's screen." : why}
+        {point ? "It's on your computer's screen." : why}
       </T>
     </>
   );
@@ -113,7 +125,7 @@ export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
     <>
       {/* Debug builds always offer it (the emulator flows need it); release
           builds offer it whenever the camera can't scan. */}
-      {(__DEV__ || !canScan) && (
+      {(__DEV__ || !point) && (
         <View style={s.paste}>
           <TextInput
             style={[type.text, s.input]}
@@ -164,14 +176,14 @@ export function Scanner({ app, onClose }: { app: App; onClose(): void }) {
           <View key="across" testID="page" style={[s.across, { paddingLeft: left, paddingRight: inset.right + 24, paddingTop: Math.max(16, inset.top + 18), paddingBottom: Math.max(16, inset.bottom + 10) }]} pointerEvents="box-none">
             <View style={s.beside} pointerEvents="box-none">
               {words}
-              {canScan && (
+              {point && (
                 <>
                   <View style={s.gap} pointerEvents="none" />
                   {controls}
                 </>
               )}
             </View>
-            {!canScan && <View style={s.rest}>{controls}</View>}
+            {!point && <View style={s.rest}>{controls}</View>}
           </View>
         ) : (
           <View key="down" testID="page" style={[s.page, { paddingTop: inset.top + 17, paddingBottom: Math.max(16, inset.bottom + 10) }]} pointerEvents="box-none">

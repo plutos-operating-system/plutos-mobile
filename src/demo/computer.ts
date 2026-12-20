@@ -77,13 +77,28 @@ function replyTo(task: string): Reply | null {
 }
 
 const QUESTION_SECS = 600;
+const BUSY: Answer = { ok: true, res: { type: "refused", data: { message: "I'm already using your computer for another job." } } };
+
+/** The question before every job on the screen, in a real computer's words. This one keeps everything on itself. */
+function startQuestion(goal: string): Omit<PendingQuestion, "id"> {
+  const end = /[.?!]$/.test(goal) ? "" : ".";
+  return {
+    summary: `Use your computer to: ${goal}`,
+    details: [`${goal}${end} I'll look at your screen, then work towards this step by step. You can stop me any time.`],
+    approve_label: "Start",
+    where: "device",
+  };
+}
 
 /** A question that waits for a yes or a no, and what it belongs to. */
 interface Open {
   q: PendingQuestion;
   script: Script;
-  /** "do" is the job on the screen; "ask" is a plain request, which has no steps. */
-  from: "do" | "ask";
+  /** "start" comes before a job on the screen, "do" is on its way; "ask" is a plain request, which has no steps. */
+  from: "start" | "do" | "ask";
+  goal: string;
+  /** When it runs out. */
+  until: number;
 }
 
 export class DemoComputer implements Connection {
@@ -92,8 +107,8 @@ export class DemoComputer implements Connection {
   private job: ReturnType<typeof setTimeout>[] = [];
   private timers: ReturnType<typeof setTimeout>[] = [];
   private open = new Map<string, Open>();
-  /** What Stop says about the job on the screen; null when there is none. */
-  private running: string | null = null;
+  /** The job on the screen: what Stop says about it, and its steps so far. */
+  private running: { stopped: string; step: number } | null = null;
   private n = 0;
   private readonly stepMs: number;
 
@@ -130,43 +145,39 @@ export class DemoComputer implements Connection {
     const script = scriptFor(task);
     const reply = replyTo(task);
     const { steps } = reply ?? script;
-    this.running = reply ? "Stopped. Nothing was changed." : script.declined;
-    steps.forEach((text, i) => {
-      this.job.push(setTimeout(() => this.ev.onEvent({ type: "progress", data: { phase: "running", step: i + 1, text } }), (i + 1) * this.stepMs));
-    });
-    if (!reply) {
-      this.job.push(setTimeout(() => this.raise(script, "do"), steps.length * this.stepMs));
-      return;
-    }
-    const finish = () => {
-      this.endJob();
-      this.ev.onEvent({ type: "progress", data: { phase: "done", step: 0, text: reply.text } });
-    };
-    this.job.push(setTimeout(finish, (steps.length + 1) * this.stepMs));
+    const job = { stopped: reply ? "Stopped. Nothing was changed." : script.declined, step: 0 };
+    this.running = job;
+    const go = (text: string) => this.ev.onEvent({ type: "progress", data: { phase: "running", step: ++job.step, text } });
+    steps.forEach((text, i) => this.job.push(setTimeout(() => go(text), (i + 1) * this.stepMs)));
+    if (reply) this.job.push(setTimeout(() => this.finish("done", reply.text), (steps.length + 1) * this.stepMs));
+    else this.job.push(setTimeout(() => this.raise(script, "do", task), steps.length * this.stepMs));
   }
 
-  private raise(script: Script, from: Open["from"]): PendingQuestion {
-    const q: PendingQuestion = { id: `demo-q${++this.n}`, ...script.question };
-    this.open.set(q.id, { q, script, from });
+  /** The last news of the job on the screen. */
+  private finish(phase: "done" | "stopped", text: string) {
+    const step = this.running?.step ?? 0;
+    this.endJob();
+    this.ev.onEvent({ type: "progress", data: { phase, step, text } });
+  }
+
+  private raise(script: Script, from: Open["from"], goal: string): PendingQuestion {
+    const q: PendingQuestion = { id: `demo-q${++this.n}`, ...(from === "start" ? startQuestion(goal) : script.question) };
+    this.open.set(q.id, { q, script, from, goal, until: Date.now() + QUESTION_SECS * 1000 });
     this.ev.onEvent({ type: "question", data: { ...q, expires_in_secs: QUESTION_SECS } });
     // Unanswered, it runs out like a real one; the demo must not stay busy for ever.
     this.timers.push(setTimeout(() => this.settle(q.id, "expired"), QUESTION_SECS * 1000));
     return q;
   }
 
-  /** Closes a question and ends what waited for it. */
+  /** Closes a question. What waited for it begins, or ends. */
   private settle(id: string, how: "approved" | "declined" | "expired"): Open | null {
     const o = this.open.get(id);
     if (!o) return null;
     this.open.delete(id);
-    if (o.from === "do") this.endJob();
     this.ev.onEvent({ type: "question_closed", data: { id, how } });
-    if (o.from === "do") {
-      this.ev.onEvent({
-        type: "progress",
-        data: how === "approved" ? { phase: "done", step: 0, text: o.script.approved } : { phase: "stopped", step: 0, text: o.script.declined },
-      });
-    }
+    if (o.from === "start" && how === "approved" && !this.running) this.begin(o.goal);
+    if (o.from === "do" && how === "approved") this.finish("done", o.script.approved);
+    if (o.from === "do" && how !== "approved") this.finish("stopped", o.script.declined);
     return o;
   }
 
@@ -174,7 +185,7 @@ export class DemoComputer implements Connection {
     await new Promise<void>((r) => this.timers.push(setTimeout(r, this.stepMs)));
     const reply = replyTo(text);
     if (reply) return { ok: true, res: { type: "done", data: { message: reply.text, where: "device" } } };
-    return { ok: true, res: { type: "needs_approval", data: this.raise(scriptFor(text), "ask") } };
+    return { ok: true, res: { type: "needs_approval", data: this.raise(scriptFor(text), "ask", text) } };
   }
 
   async request(req: Request): Promise<Answer> {
@@ -184,27 +195,25 @@ export class DemoComputer implements Connection {
         return this.answer(req.text);
       case "do":
         // One job on the screen at a time, as on a real computer.
-        if (this.running) return { ok: true, res: { type: "refused", data: { message: "I'm already using your computer for another job." } } };
-        this.begin(req.goal);
-        return { ok: true, res: { type: "session", data: { phase: "starting", text: "", step: 0 } } };
+        if (this.running) return BUSY;
+        return { ok: true, res: { type: "needs_approval", data: this.raise(scriptFor(req.goal), "start", req.goal) } };
       case "approve":
       case "decline": {
         const yes = req.type === "approve";
+        const busy = this.running !== null;
         const o = this.settle(req.id, yes ? "approved" : "declined");
         if (!o) return { ok: true, res: { type: "refused", data: { message: "That question is no longer open." } } };
-        if (o.from === "ask") return done(yes ? o.script.approved : "Okay, I won't do that.");
-        return done(yes ? "Okay, I'll go ahead." : "Okay, I'll skip that.");
+        if (o.from === "do") return done(yes ? "Okay, I'll go ahead." : "Okay, I'll skip that.");
+        if (!yes) return done("Okay, I won't do that.");
+        if (o.from === "ask") return done(o.script.approved);
+        return busy ? BUSY : { ok: true, res: { type: "session", data: { phase: "starting", text: "Starting.", step: 0 } } };
       }
       case "stop": {
-        const stopped = this.running;
-        if (!stopped) return done("Nothing is running.");
+        if (!this.running) return done("I'm not using your computer right now.");
+        const { stopped } = this.running;
         const waiting = [...this.open.values()].find((o) => o.from === "do");
-        if (waiting) {
-          this.settle(waiting.q.id, "declined");
-        } else {
-          this.endJob();
-          this.ev.onEvent({ type: "progress", data: { phase: "stopped", step: 0, text: stopped } });
-        }
+        if (waiting) this.settle(waiting.q.id, "declined");
+        else this.finish("stopped", stopped);
         return done(stopped);
       }
       case "pending":
@@ -219,7 +228,7 @@ export class DemoComputer implements Connection {
         // After the answer, as the real one does.
         this.timers.push(
           setTimeout(() => {
-            for (const o of this.open.values()) this.ev.onEvent({ type: "question", data: { ...o.q, expires_in_secs: QUESTION_SECS } });
+            for (const o of this.open.values()) this.ev.onEvent({ type: "question", data: { ...o.q, expires_in_secs: Math.ceil((o.until - Date.now()) / 1000) } });
           }, 0),
         );
         return { ok: true, res: { type: "status", data: this.status() } };

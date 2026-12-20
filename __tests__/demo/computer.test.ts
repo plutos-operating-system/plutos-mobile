@@ -183,6 +183,28 @@ describe("the demo computer", () => {
     expect(q.type === "question" && q.data.details).toEqual(["Electricity.pdf", "Water.pdf", "Internet.pdf", "and 3 more"]);
   });
 
+  it("takes one job at a time, also when two wait for their yes", async () => {
+    const { events, demo } = make();
+    const a = await demo.request({ type: "do", goal: "Tidy my Downloads folder" });
+    const b = await demo.request({ type: "do", goal: "Put my bills in one folder" });
+    const id = (x: typeof a) => (x.ok && x.res.type === "needs_approval" ? x.res.data.id : "");
+    await demo.request({ type: "approve", id: id(a), sig: "" });
+    const second = await demo.request({ type: "approve", id: id(b), sig: "" });
+    expect(second).toEqual({ ok: true, res: { type: "refused", data: { message: "I'm already using your computer for another job." } } });
+    jest.advanceTimersByTime(1200);
+    expect(events.filter((e) => e.type === "progress")).toHaveLength(1);
+  });
+
+  it("sends an open question again with the time it has left", async () => {
+    const { events, demo } = make();
+    await demo.request({ type: "do", goal: "Tidy my Downloads folder" });
+    jest.advanceTimersByTime(4 * 60_000);
+    events.length = 0;
+    await demo.request({ type: "subscribe" });
+    jest.advanceTimersByTime(0);
+    expect(events).toMatchObject([{ type: "question", data: { approve_label: "Start", expires_in_secs: 360 } }]);
+  });
+
   it("says that there is nothing to stop, as a real one does", async () => {
     const { demo } = make();
     const a = await demo.request({ type: "stop" });

@@ -37,6 +37,9 @@ export interface Task {
 /** Not ended yet. */
 export const going = (t: Task) => t.status === "working" || t.status === "waiting";
 
-/** The job on the computer's screen, which Stop stops. One whose own question is still open hasn't begun. */
-export const onScreen = (s: { tasks: Task[]; questions: { id: string }[] }): Task | undefined =>
-  s.tasks.filter((t) => t.mode !== "ask" && going(t) && !s.questions.some((q) => q.id === t.question)).at(-1);
+/** The jobs that use the computer's screen. One whose own question is still open hasn't begun. */
+export const begun = (tasks: Task[], open: { id: string }[]): Task[] =>
+  tasks.filter((t) => t.mode !== "ask" && going(t) && !open.some((q) => q.id === t.question));
+
+/** The job on the computer's screen, which Stop stops. */
+export const onScreen = (s: { tasks: Task[]; questions: { id: string }[] }): Task | undefined => begun(s.tasks, s.questions).at(-1);

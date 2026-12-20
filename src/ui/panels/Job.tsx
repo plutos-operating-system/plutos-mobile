@@ -39,7 +39,7 @@ function Steps({ steps, none }: { steps: Step[]; none: string }) {
   return (
     <>
       {steps.map((x, i) => (
-        <Line key={x.n} text={x.text} now={!x.done && i === steps.length - 1} />
+        <Line key={i} text={x.text} now={!x.done && i === steps.length - 1} />
       ))}
     </>
   );

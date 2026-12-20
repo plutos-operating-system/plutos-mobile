@@ -19,7 +19,7 @@ import { parseQr, relayUrl, type QrError, type QrLink } from "../link/qrlink";
 import { LinkError } from "../link/room";
 import { randomSecret, rawStaticKey, type StaticKey } from "../noise/noise";
 import { answerMessage, approvalKey, ApprovalKeyError, type ApprovalKey } from "../native/approvalKey";
-import { going, onScreen, type Task, type TaskStatus } from "./task";
+import { begun, going, onScreen, type Task, type TaskStatus } from "./task";
 
 export type { Step, Task, TaskStatus } from "./task";
 
@@ -188,12 +188,13 @@ export class App {
   private settled: Promise<void> = Promise.resolve();
   /** The picture is open: each step takes a new one. */
   private watching = false;
-  /** Runs while a screen job may have ended without this phone hearing it. */
-  private doubt: ReturnType<typeof setTimeout> | null = null;
-  /** Questions the computer hasn't sent again yet since it last said how it is. */
+  /** Questions the computer hasn't sent again yet since it said that it will. */
   private unsure = new Set<string>();
   private unsureTimer: ReturnType<typeof setTimeout> | null = null;
-  /** News of a job has come since then: it counts more. */
+  /** Screen jobs there has been no word of since the computer last said how it is. They may be over. */
+  private silent = new Set<string>();
+  private silentTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Since then there was news of some job: it counts more. */
   private heard = false;
   /** Jobs this phone lost track of on this connection. Each may only be paused. */
   private quiet = new Set<string>();
@@ -528,11 +529,9 @@ export class App {
   }
 
   private calm() {
-    for (const t of [this.doubt, this.unsureTimer, this.stopped]) if (t) clearTimeout(t);
-    this.doubt = this.unsureTimer = this.stopped = null;
-    this.unsure.clear();
-    this.quiet.clear();
-    this.closed.clear();
+    for (const t of [this.unsureTimer, this.silentTimer, this.stopped]) if (t) clearTimeout(t);
+    this.unsureTimer = this.silentTimer = this.stopped = null;
+    for (const s of [this.unsure, this.silent, this.quiet, this.closed]) s.clear();
   }
 
   // --------------------------------------------------------------- events
@@ -554,62 +553,63 @@ export class App {
       .catch(() => {});
   }
 
-  /**
-   * The computer says how it is, and sends each question that is still open
-   * again right after it. That settles what went on while this phone wasn't there.
-   */
+  /** The computer says how it is, on connecting or when asked again. That settles what went on out of sight. */
   private onStatus(st: Status) {
-    if (this.doubt) clearTimeout(this.doubt);
-    if (this.unsureTimer) clearTimeout(this.unsureTimer);
-    this.doubt = null;
+    this.checkQuestions();
+    if (this.silentTimer) clearTimeout(this.silentTimer);
+    const jobs = this.state.tasks.filter((t) => t.mode !== "ask" && going(t));
+    this.silent = new Set(jobs.map((t) => t.id));
     this.heard = false;
+    // With no job here that it could be, someone else's is on the screen.
+    if (st.screen_session && !jobs.length) this.addComputerJob();
+    this.silentTimer = setTimeout(() => {
+      this.silentTimer = null;
+      if (st.screen_session) {
+        if (!this.heard && !this.begun().length) this.addComputerJob();
+      } else if (st.protocol >= SAYS_SESSION) {
+        this.loseSilent();
+      } else {
+        this.silentTimer = setTimeout(() => this.noWord(), QUIET_MS);
+      }
+    }, RESEND_MS);
+  }
+
+  /** The computer now sends each question that is still open again. One that doesn't come is closed, and nobody can say how. */
+  private checkQuestions() {
+    if (this.unsureTimer) clearTimeout(this.unsureTimer);
     this.unsure = new Set(this.state.questions.map((q) => q.id));
     this.unsureTimer = setTimeout(() => {
       this.unsureTimer = null;
       for (const id of [...this.unsure]) this.closeQuestion(id, "unknown");
       this.unsure.clear();
-      if (!this.heard) this.settleJob(st);
     }, RESEND_MS);
-    // With no job of this phone's that it could be, someone else's is on the screen.
-    if (st.screen_session && !this.state.tasks.some((t) => t.mode !== "ask" && going(t))) this.addComputerJob();
-  }
-
-  /** Does the job this phone knows of still go on? */
-  private settleJob(st: Status) {
-    const job = onScreen(this.state);
-    if (st.screen_session) {
-      if (!job) this.addComputerJob();
-    } else if (job) {
-      if (st.protocol >= SAYS_SESSION) this.loseJob();
-      else this.doubt = setTimeout(() => this.noWord(), QUIET_MS);
-    }
   }
 
   /** Nothing heard for a while, from a Plutos that never says whether a job runs. */
   private noWord() {
-    this.doubt = null;
+    this.silentTimer = null;
     const linked = new Set(this.state.tasks.map((t) => t.question));
-    if (this.state.questions.some((q) => !linked.has(q.id))) {
-      // It waits for an answer, so it has no steps to tell.
-      this.doubt = setTimeout(() => this.noWord(), QUIET_MS);
-      return;
-    }
-    this.loseJob(true);
+    // A question that a job asked on its way: the job waits for the answer, so it has no steps to tell.
+    if (this.state.questions.some((q) => !linked.has(q.id))) this.silentTimer = setTimeout(() => this.noWord(), QUIET_MS);
+    else this.loseSilent(true);
   }
 
   /** `maybe`: it may only be paused, and turn up again. */
-  private loseJob(maybe = false) {
-    for (let job = onScreen(this.state); job; job = onScreen(this.state)) {
-      if (maybe) this.quiet.add(job.id);
-      this.endTask(job.id, "lost");
+  private loseSilent(maybe = false) {
+    for (const t of this.state.tasks.filter((x) => this.silent.has(x.id) && going(x))) {
+      if (maybe) this.quiet.add(t.id);
+      this.endTask(t.id, "lost");
     }
+    this.silent.clear();
   }
 
-  /** Which questions are open, and does a job run? Asking for the news again makes the computer say both. */
-  private async again() {
+  /** Asks for the news again, which makes the computer say what is open and what runs. */
+  private async again(onlyQuestions = false) {
     const c = this.client;
     const a = await c?.request({ type: "subscribe" });
-    if (c === this.client && a?.ok && a.res.type === "status") this.onStatus(a.res.data);
+    if (c !== this.client || !a?.ok || a.res.type !== "status") return;
+    if (onlyQuestions) this.checkQuestions();
+    else this.onStatus(a.res.data);
   }
 
   private onEvent(ev: Ev) {
@@ -649,8 +649,16 @@ export class App {
         : [...this.state.questions, mine],
     });
     // A job on the screen begins with a question in its own words. The answer that says which one may have got lost.
-    const job = this.state.tasks.find((t) => t.mode === "do" && t.status === "working" && !t.question && !t.steps.length && q.summary.endsWith(t.text));
-    if (job) this.patchTask(job.id, { status: "waiting", question: q.id });
+    const asked = (t: Task) => t.mode === "do" && t.status === "working" && !t.question && !t.steps.length && q.summary.endsWith(t.text);
+    const job = this.state.tasks.find((t) => t.question === q.id || asked(t));
+    if (!job) return;
+    this.silent.delete(job.id); // it waits, so it hasn't begun
+    if (!job.question) this.waitFor(job.id, q.id);
+  }
+
+  /** The job waits for this question. A Stop from before it was asked had nothing to stop. */
+  private waitFor(id: string, question: string, partly?: boolean) {
+    this.patchTask(id, { status: "waiting", question, partly, stopping: undefined, stopError: undefined });
   }
 
   /** A question is over: take it away, and tell the job that waited for it how it went. */
@@ -667,7 +675,7 @@ export class App {
     const job = this.state.tasks.find((t) => t.question === id && going(t));
     if (!job) return;
     if (job.mode === "do" && (how === "approved" || how === "unknown")) {
-      // A yes only begins it. When nobody can say how its question closed, the computer's next word does (settleJob).
+      // A yes only begins it. When nobody can say how its question closed, the computer's next word does.
       this.patchTask(job.id, { status: "working" });
       return;
     }
@@ -696,24 +704,29 @@ export class App {
     return this.state.tasks.map((t) => (going(t) || t.away ? t : { ...t, away: true }));
   }
 
-  /** The job on the screen that this news is about. */
-  private jobOf(step: number, final: boolean): Task | undefined {
-    // A question the computer hasn't sent again is closed by now: the job it was for has begun.
-    const job = onScreen({ tasks: this.state.tasks, questions: this.state.questions.filter((q) => !this.unsure.has(q.id)) });
-    if (job) return job;
-    // A job this phone lost track of is found again by its next step.
-    const lost = this.state.tasks.filter((t) => this.quiet.has(t.id)).at(-1);
-    return lost && (final || step > (lost.steps.at(-1)?.n ?? 0)) ? lost : undefined;
+  /** The jobs that use the screen, as far as this phone has heard. */
+  private begun(): Task[] {
+    const open = this.state.questions.filter((q) => !this.unsure.has(q.id) && !this.closed.has(q.id));
+    return begun(this.state.tasks, open);
+  }
+
+  /** The job that this news is about. Steps only count up: a lower one is another job's, so the one before it is over. */
+  private jobOf(step: number): Task | undefined {
+    const fits = (t: Task) => step >= (t.steps.at(-1)?.n ?? 0);
+    const known = this.begun().at(-1);
+    if (known && fits(known)) return known;
+    if (known) this.endTask(known.id, "lost");
+    // One this phone lost track of is found again by its next step.
+    return this.state.tasks.filter((t) => this.quiet.has(t.id) && fits(t)).at(-1);
   }
 
   private progress(phase: SessionPhase, step: number, text: string) {
     this.heard = true;
-    if (this.doubt) clearTimeout(this.doubt);
-    this.doubt = null;
     const final = phase === "done" || phase === "gave_up" || phase === "stopped" || phase === "limit_reached";
     // Without one, something started on the computer itself.
-    const t = this.jobOf(step, final) ?? (final ? undefined : this.addComputerJob());
+    const t = this.jobOf(step) ?? (final ? undefined : this.addComputerJob());
     if (!t) return;
+    this.silent.delete(t.id);
     this.quiet.delete(t.id);
     let steps = t.steps;
     if (text && step > 0 && phase === "running") {
@@ -748,7 +761,7 @@ export class App {
     }
     this.lookAgain();
     // A question the job had asked is gone with it, but Plutos 0.4.1 doesn't say so.
-    if (this.state.questions.length) this.again().catch(() => {});
+    if (this.state.questions.length) this.again(true).catch(() => {});
   }
 
   /** A job ended: the screen and the list of changes may be different now. */
@@ -811,7 +824,7 @@ export class App {
         if (mode === "ask") this.endTask(id, "done", res.data.message, res.data.change_id);
         break;
       case "needs_approval":
-        this.patchTask(id, { status: "waiting", question: res.data.id, partly: !!res.data.not_run?.length });
+        this.waitFor(id, res.data.id, !!res.data.not_run?.length);
         this.addQuestion(res.data);
         break;
       case "refused":
@@ -846,7 +859,7 @@ export class App {
     this.patchTask(job.id, { stopping: true, stopError: undefined });
     const a = await c.request({ type: "stop" });
     if (c !== this.client) return;
-    const still = () => this.state.tasks.some((t) => t.id === job.id && going(t));
+    const still = () => this.state.tasks.some((t) => t.id === job.id && t.stopping);
     if (a.ok && a.res.type === "done") {
       // That it stopped comes as news of its own. Without that, nothing was running any more.
       const words = a.res.data.message;
@@ -894,10 +907,12 @@ export class App {
       }
       sig = signed.sig;
     }
-    const a = (await this.client?.request(yes ? { type: "approve", id, sig } : { type: "decline", id, sig })) ?? {
+    const c = this.client;
+    const a = (await c?.request(yes ? { type: "approve", id, sig } : { type: "decline", id, sig })) ?? {
       ok: false as const,
       why: "Not connected to your computer.",
     };
+    if (c !== this.client) return;
     const job = this.state.tasks.find((t) => t.question === id && going(t));
     const over = () => {
       this.closed.delete(id);
@@ -906,8 +921,13 @@ export class App {
     if (a.ok && (a.res.type === "done" || a.res.type === "pending" || a.res.type === "session")) {
       over();
       const said = a.res.type === "done" ? a.res.data : undefined;
-      if (job && job.mode === "do" && yes) this.patchTask(job.id, { status: "working" }); // its steps come now
-      else if (job) this.endTask(job.id, yes ? "done" : "stopped", said?.message, said?.change_id);
+      if (job?.mode === "do" && yes) {
+        // It begins, and its steps come now. The computer does one at a time, so any other is over.
+        this.patchTask(job.id, { status: "working" });
+        for (const t of this.begun()) if (t.id !== job.id) this.endTask(t.id, "lost");
+      } else if (job) {
+        this.endTask(job.id, yes ? "done" : "stopped", said?.message, said?.change_id);
+      }
       return;
     }
     if (a.ok) {

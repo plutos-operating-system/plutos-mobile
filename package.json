@@ -1,6 +1,6 @@
 {
   "name": "plutos-mobile",
-  "version": "0.0.1",
+  "version": "0.5.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
@@ -16,7 +16,7 @@
     "@noble/ciphers": "2.5.0",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0",
-    "@react-native/new-app-screen": "0.89.0",
+    "plutos-qr-scanner": "file:modules/qr-scanner",
     "react": "19.3.0",
     "react-native": "0.89.0",
     "react-native-device-info": "^15.0.2",
@@ -27,8 +27,7 @@
     "react-native-safe-area-context": "^5.5.2",
     "react-native-svg": "15.16.2",
     "react-native-url-polyfill": "4.0.0",
-    "react-native-vision-camera": "^5.2.5",
-    "react-native-vision-camera-barcode-scanner": "5.2.5"
+    "react-native-vision-camera": "^5.2.5"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

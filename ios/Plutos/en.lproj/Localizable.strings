@@ -1,0 +1,5 @@
+/* Notifications. A push names these by key (loc-key), so it carries no words of
+   its own. Android has the same words in android/app/src/main/res/values/strings.xml;
+   a test keeps the two the same. */
+"PUSH_Q_TITLE" = "Your computer has a question";
+"PUSH_Q_BODY" = "Open Plutos to answer.";

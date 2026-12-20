@@ -90,3 +90,7 @@ __pycache__/
 [Cc][Ll][Aa][Uu][Dd][Ee].local.md
 .[Cc][Ll][Aa][Uu][Dd][Ee]/
 .superpowers/
+
+# Firebase's settings for the real project are the founder's: never committed.
+google-services.json
+GoogleService-Info.plist

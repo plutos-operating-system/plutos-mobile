@@ -4,7 +4,6 @@ import type { App } from "../state/app";
 import { Hill } from "./Hill";
 import { Home } from "./Home";
 import { Invite, PairFailed, Pairing } from "./Pairing";
-import { Removed } from "./Removed";
 import { Scanner } from "./Scanner";
 import { useAppState } from "./useApp";
 import { Welcome } from "./Welcome";
@@ -40,7 +39,7 @@ export function Root({ app }: { app: App }) {
       screen = <PairFailed app={app} state={state} onScan={scan} />;
       break;
     case "main":
-      screen = state.conn === "removed" ? <Removed app={app} state={state} /> : <Home app={app} state={state} />;
+      screen = <Home app={app} state={state} />;
       break;
   }
   return (

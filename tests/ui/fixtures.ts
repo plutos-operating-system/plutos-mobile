@@ -68,7 +68,6 @@ export const states: Record<string, Partial<AppState>> = {
   "pair-failed": {
     boot: { name: "pair-failed", reason: "The computer didn't answer. The code may have expired (it lasts 5 minutes) or already been used. Make a new one on your computer.", again: false },
   },
-  removed: { conn: "removed" },
   rest: { shot: picture, earlier: [{ at: T0 - 100 * MIN, text: "Set brightness to 80%", by: null }] },
   "rest-empty": {},
   locked: { locked: true, shot: picture, earlier: [{ at: T0 - 100 * MIN, text: "Set brightness to 80%", by: null }] },

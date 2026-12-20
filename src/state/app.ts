@@ -304,11 +304,7 @@ export class App {
         ...this.deps.clientTimings,
       },
       {
-        onState: (s) => {
-          if (client !== this.client) return;
-          this.set({ conn: s });
-          if (s === "removed") this.set({ questions: [] });
-        },
+        onState: (s) => client === this.client && this.set({ conn: s }),
         onHello: (h) => client === this.client && this.onHello(h),
         onEvent: (e) => client === this.client && this.onEvent(e),
         onStatus: (s) => client === this.client && this.onStatus(s, true),

@@ -69,6 +69,7 @@ export type Ev =
   | { type: "question_closed"; data: { id: string; how: "approved" | "declined" | "expired" | "failed" | string } }
   /** Plutos started again, or had more news than it could send. */
   | { type: "status"; data: Status }
+  /** The computer ends the connection: it removed this phone, or shuts down. */
   | { type: "revoked" };
 
 export interface Hello {

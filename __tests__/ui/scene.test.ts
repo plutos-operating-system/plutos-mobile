@@ -13,6 +13,10 @@ describe("the sky says how things are", () => {
   test.each<[string, Partial<AppState>, Partial<Pick>, string, string | undefined]>([
     ["at rest", states.rest!, {}, "Nothing needs you", "Your computer is on."],
     ["the demo", states.demo!, {}, "Nothing needs you", "A pretend computer, to try things on."],
+    ["a locked computer", states.locked!, {}, "Your computer is locked", "Unlock it to go on."],
+    ["one that was locked when the connection dropped", { ...states.locked, conn: "offline" }, {}, "Connecting to your computer", undefined],
+    ["a question on a locked computer", { ...states.question, locked: true }, {}, "Plutos has a question", "Your computer is locked."],
+    ["a job that runs on a locked computer", { ...states.working, locked: true }, {}, "Plutos is working", undefined],
     ["no connection yet", states.connecting!, {}, "Connecting to your computer", undefined],
     ["the connection dropped", { conn: "offline" }, {}, "Connecting to your computer", undefined],
     ["out of reach", states.unreachable!, {}, "Can't reach your computer", undefined],
@@ -103,8 +107,8 @@ describe("the sentence under a job that ended", () => {
     expect(s({ status: "failed", result: "The disk is full." })).toBe("The disk is full.");
   });
   // It may have ended, or wait at the computer: the phone can't tell.
-  test("a job this phone lost track of never claims that it ended", () => {
-    expect(s({ status: "lost", result: undefined })).toBe("This phone wasn't always connected, so it has no news of this job.");
+  test("a job this phone lost track of never claims that it ended, nor why there is no news", () => {
+    expect(s({ status: "lost", result: undefined })).toBe("There's no news of how it went. Look at your computer to be sure.");
     expect(s({ status: "lost", result: "Your computer didn't answer in time." })).toBe("Your computer didn't answer in time.");
   });
   test("when only one part was done, it says so", () => {
@@ -112,7 +116,7 @@ describe("the sentence under a job that ended", () => {
     expect(s({ partly: true, result: "Moved 6 files to Bills." })).toBe(`Moved 6 files to Bills. ${rest}`);
     expect(s({ partly: true, status: "stopped", result: "Okay, I won't do that." })).toBe(`Okay, I won't do that. ${rest}`);
     expect(s({ partly: true, result: "Done." })).toBe(rest);
-    expect(s({ partly: true, status: "lost", result: undefined })).toBe("This phone wasn't always connected, so it has no news of this job.");
+    expect(s({ partly: true, status: "lost", result: undefined })).toBe("There's no news of how it went. Look at your computer to be sure.");
   });
 });
 

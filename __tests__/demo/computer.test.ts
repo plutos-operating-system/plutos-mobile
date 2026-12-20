@@ -46,6 +46,13 @@ describe("the demo computer", () => {
     expect(events.at(-1)).toMatchObject({ type: "progress", data: { text: "Opening Downloads" } });
   });
 
+  // Only a link of version 3 or later passes on whether something uses the screen.
+  it("has a link that says whether a job is on the screen", () => {
+    const hello = jest.fn();
+    new DemoComputer({ onState: () => {}, onHello: hello, onEvent: () => {} }).start();
+    expect(hello).toHaveBeenCalledWith({ protocol: 3, name: "Demo computer", level: "view_and_approve" });
+  });
+
   it("counts its steps up to the end, as a real one does", async () => {
     const { events, demo } = make();
     for (const yes of [true, false]) {

@@ -73,6 +73,15 @@ describe("at rest", () => {
     expect(button("Ask Plutos")).toBeOnTheScreen();
   });
 
+  test("a locked computer says so, and what is still there can be looked at", async () => {
+    const h = await home(states.locked!);
+    expect(title()).toHaveTextContent("Your computer is locked");
+    expect(screen.getByText("Unlock it to go on.")).toBeOnTheScreen();
+    expect(screen.getByText("Set brightness to 80%")).toBeOnTheScreen();
+    await h.set({ locked: false });
+    expect(title()).toHaveTextContent("Nothing needs you");
+  });
+
   test("a phone that can only look says that instead", async () => {
     await home({ ...states.rest, ...states["look-only"] });
     expect(screen.getByText("This phone can only look")).toBeOnTheScreen();
@@ -190,9 +199,10 @@ describe("a job", () => {
     expect(within(screen.getByLabelText("The computer's screen")).getByRole("alert")).toHaveTextContent("It may still be running. Your computer didn't answer in time.");
   });
 
-  test("before the first step it says it is starting; a plain question has no Stop", async () => {
+  // It may have begun long before this phone heard of it.
+  test("before any step it only says that it's at work; a plain question has no Stop", async () => {
     const h = await home({ tasks: [job()] });
-    expect(screen.getByText("Starting")).toBeOnTheScreen();
+    expect(screen.getByText("Working on it")).toBeOnTheScreen();
     expect(button("Stop")).toBeOnTheScreen();
     await h.set({ tasks: [job({ mode: "ask" })] });
     expect(screen.getByText("Working on it")).toBeOnTheScreen();
@@ -526,7 +536,7 @@ describe("the computer's screen", () => {
     expect(h.calls.watch).toHaveBeenLastCalledWith(true);
     const pic = screen.getByRole("image", { name: "Your computer's screen. Private parts are covered." });
     expect(pic.props.source).toEqual({ uri: "data:image/jpeg;base64,AAAA" });
-    expect(screen.getByText("Nothing is running")).toBeOnTheScreen();
+    expect(screen.getByText("Your computer's screen")).toBeOnTheScreen(); // whether something runs there, the phone may not know yet
     expect(screen.getByText("Taken 12 seconds ago. Private parts are covered.")).toBeOnTheScreen();
     await press("Take a new picture");
     expect(h.calls.refreshScreen).toHaveBeenCalledWith();

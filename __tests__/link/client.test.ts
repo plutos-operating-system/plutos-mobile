@@ -129,6 +129,17 @@ describe("an answer that doesn't come", () => {
     await jest.advanceTimersByTimeAsync(1001);
     expect(await slow).toEqual({ ok: false, why: "Your computer didn't answer in time.", lost: true });
   });
+  // The link waits two minutes for Plutos, which may go on with it all the same.
+  it("is lost too when the link gave up waiting for it, and only then", async () => {
+    const { c, sent, receive } = live();
+    const ask = async (why: string) => {
+      const a = c.request({ type: "ask", text: "x" });
+      receive({ kind: "refused", id: sent.at(-1)!.id, why });
+      return a;
+    };
+    expect(await ask("The assistant isn't answering right now.")).toEqual({ ok: false, why: "The assistant isn't answering right now.", lost: true });
+    expect(await ask("Too many things are running at once.")).toEqual({ ok: false, why: "Too many things are running at once." });
+  });
   it("isn't when it was never sent", async () => {
     const { c } = live();
     (c as unknown as { chan: unknown }).chan = null;

@@ -24,7 +24,6 @@ LICENSES = HERE / "assets" / "font-licenses"
 NAMES = {400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold"}
 FACES = {
     "Inter": ("inter/files/inter-latin-wght-normal.woff2", [400, 500, 600, 700]),
-    "Unbounded": ("unbounded/files/unbounded-latin-wght-normal.woff2", [500, 600, 700]),
 }
 
 

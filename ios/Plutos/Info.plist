@@ -77,11 +77,8 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>Inter-Medium.ttf</string>
-		<string>Unbounded-Bold.ttf</string>
 		<string>Inter-Bold.ttf</string>
-		<string>Unbounded-Medium.ttf</string>
 		<string>Inter-Regular.ttf</string>
-		<string>Unbounded-SemiBold.ttf</string>
 		<string>Inter-SemiBold.ttf</string>
 	</array>
 </dict>

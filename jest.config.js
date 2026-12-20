@@ -1,3 +1,6 @@
+// The screens show times and days: the same ones wherever the tests run.
+process.env.TZ = 'UTC';
+
 module.exports = {
   preset: '@react-native/jest-preset',
   setupFiles: ['<rootDir>/jest.setup.js'],

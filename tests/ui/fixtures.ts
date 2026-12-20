@@ -1,20 +1,22 @@
-// Made-up app state for the screen tests, like #56's test page: the screens
-// get a stand-in App whose actions only record that they were called.
-import type { App, AppState } from "../../src/state/app";
+// Made-up app state for the screen tests: the screens get a stand-in App whose
+// actions only record that they were called. The words are the real ones: the
+// demo's job, and sentences the computer sends.
+import type { App, AppState, Question, Task } from "../../src/state/app";
 
 export const T0 = new Date("2026-12-14T10:00:00Z").getTime();
+const MIN = 60_000;
 
 export const base: AppState = {
   boot: { name: "main" },
   conn: "live",
-  online: true,
   computerName: "Dell XPS",
   level: "view_and_approve",
-  protocol: 1,
-  tab: "tasks",
+  protocol: 2,
   tasks: [],
   questions: [],
   shot: { status: "none" },
+  earlier: [],
+  paired: { at: T0 - 4 * 24 * 60 * MIN, as: "Asha's phone" },
   phoneName: "Pixel 8",
   pushEnabled: false,
   demo: false,
@@ -22,52 +24,52 @@ export const base: AppState = {
 
 export const steps = [
   { n: 1, text: "Looking in Downloads", done: true },
-  { n: 2, text: "Finding this month's bills", done: true },
+  { n: 2, text: "Found 6 bills", done: true },
   { n: 3, text: "Making a Bills folder", done: false },
 ];
 
-/** The states #56's screen tests use, by the same names. */
+export const job = (over: Partial<Task> = {}): Task => ({ id: "t1", text: "Put my bills in one folder", at: T0 - 2 * MIN, mode: "do", status: "working", steps: [], ...over });
+export const ended = (over: Partial<Task> = {}): Task =>
+  job({ status: "done", result: "Done. Your 6 bills are in the Bills folder.", endedAt: T0 - MIN, steps: steps.map((s) => ({ ...s, done: true })), ...over });
+export const question = (over: Partial<Question> = {}): Question => ({
+  id: "q1",
+  summary: "Move 6 bills into one folder?",
+  details: ["Electricity.pdf", "Water.pdf", "Internet.pdf", "and 3 more"],
+  approveLabel: "Move them",
+  where: "device",
+  deadline: T0 + 7 * MIN + 30_000,
+  ...over,
+});
+const second = question({ id: "q2", summary: "Send the holiday budget to Sam?", details: [], approveLabel: "Send", where: "cloud", deadline: T0 + 45_000 });
+const picture = { status: "ready", url: "data:image/jpeg;base64,AAAA", at: T0 - 12_000, width: 720, height: 450 } as const;
+
 export const states: Record<string, Partial<AppState>> = {
   welcome: { boot: { name: "welcome" } },
-  "welcome-bad-link": { boot: { name: "welcome", problem: "unreadable" } },
+  "welcome-bad-code": { boot: { name: "welcome", problem: "unreadable" } },
   invite: { boot: { name: "invite" } },
   "invite-replaces": { boot: { name: "invite", replaces: "Dell XPS" } },
   "pairing-connecting": { boot: { name: "pairing", stage: "connecting" } },
   "pairing-code": { boot: { name: "pairing", stage: "code", code: "4821", computer: "Dell XPS" } },
   "pair-failed": {
-    boot: {
-      name: "pair-failed",
-      reason: "The computer didn't answer. The QR may have expired (it lasts 5 minutes) or already been used. Make a new one in Plutos settings.",
-      again: false,
-    },
+    boot: { name: "pair-failed", reason: "The computer didn't answer. The code may have expired (it lasts 5 minutes) or already been used. Make a new one on your computer.", again: false },
   },
   removed: { conn: "removed" },
-  "tasks-empty": {},
-  "tasks-working": {
-    tasks: [{ id: "t1", text: "Put this month's bills in one folder", at: T0, mode: "do", status: "working", steps }],
-  },
-  "tasks-finished": {
-    tasks: [
-      { id: "t1", text: "Put my bills in one folder", at: T0, mode: "ask", status: "done", steps: steps.map((s) => ({ ...s, done: true })), result: "Your bills are in Documents, in the Bills folder." },
-      { id: "t2", text: "Delete my old downloads", at: T0, mode: "ask", status: "failed", steps: [], result: "I can't reach the Downloads folder right now." },
-    ],
-  },
-  "tasks-view-only": { level: "view_only" },
-  "questions-empty": { tab: "questions" },
-  "questions-two": {
-    tab: "questions",
-    questions: [
-      { id: "q1", summary: "Delete 5 files?", details: ["old-installer.iso", "budget (copy).xlsx", "…and 3 more"], approveLabel: "Delete 5 files", where: "device", deadline: T0 + 8 * 60_000 },
-      { id: "q2", summary: "Send the holiday budget to Sam?", details: [], approveLabel: "Send", where: "cloud", deadline: T0 + 90_000 },
-    ],
-  },
-  "screen-empty": { tab: "screen" },
-  "screen-ready": { tab: "screen", shot: { status: "ready", url: "data:image/jpeg;base64,AAAA", at: T0 - 12_000, width: 720, height: 405 } },
-  "screen-error": { tab: "screen", shot: { status: "error", message: "Screen access is off on your computer. Turn it on in Plutos settings." } },
-  "banner-offline": { online: false },
-  "banner-reconnecting": { conn: "offline" },
-  "banner-unreachable": { conn: "unreachable" },
-  demo: { demo: true, computerName: "Demo computer" },
+  rest: { shot: picture, earlier: [{ at: T0 - 100 * MIN, text: "Set brightness to 80%", by: null }] },
+  "rest-empty": {},
+  connecting: { conn: "connecting" },
+  unreachable: { conn: "unreachable" },
+  "look-only": { level: "view_only" },
+  working: { tasks: [job({ steps })], shot: picture },
+  paused: { tasks: [job({ status: "waiting", steps, result: "You moved the mouse, so I paused. Press Resume to carry on." })] },
+  question: { tasks: [job({ steps })], questions: [question()] },
+  "questions-two": { questions: [question(), second] },
+  "question-look-only": { level: "view_only", questions: [question()] },
+  done: { tasks: [ended()], shot: picture },
+  stopped: { tasks: [ended({ status: "stopped", result: "Stopped. Nothing was moved." })], shot: picture },
+  failed: { tasks: [ended({ status: "failed", result: "I stopped because you've reached your spending limit for cloud AI." })] },
+  answer: { tasks: [ended({ text: "When is my electricity bill due?", mode: "ask", steps: [], result: "On 28 December. I read it in Electricity.pdf, in your Downloads folder." })] },
+  lost: { tasks: [ended({ status: "lost", result: undefined, steps })], shot: picture },
+  demo: { demo: true, computerName: "Demo computer", paired: null },
 };
 
 const ACTIONS = [
@@ -75,13 +77,16 @@ const ACTIONS = [
   "setPhoneName",
   "startPairing",
   "cancelPairing",
+  "codesDiffer",
   "retryPairing",
   "dismissPairFailure",
   "forget",
-  "setTab",
   "sendTask",
   "stopTask",
   "answer",
+  "putAway",
+  "watch",
+  "loadEarlier",
   "refreshScreen",
   "useScannedLink",
   "startDemo",

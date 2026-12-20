@@ -76,7 +76,7 @@ test("with the camera denied it says so and opens Settings", async () => {
   const open = jest.spyOn(Linking, "openSettings").mockResolvedValue();
   const f = fake();
   await render(<Scanner app={f.app} onClose={() => {}} />);
-  expect(screen.getByText("Plutos needs the camera to scan the code. Allow it in Settings.")).toBeOnTheScreen();
+  expect(screen.getByText("Plutos needs the camera to scan the code. Allow it in this phone's settings.")).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole("button", { name: "Open Settings" }));
   expect(open).toHaveBeenCalledTimes(1);
 });
@@ -147,7 +147,7 @@ test("on Android it scans with the app's own QR reader and uses the first code o
   expect(mockCam.objectOutput).not.toHaveBeenCalled();
   expect(mockCam.qrOutput).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("camera")).toBeOnTheScreen();
-  expect(screen.getByText("Point the camera at the code on your computer.")).toBeOnTheScreen();
+  expect(screen.getByText("Point at the code")).toBeOnTheScreen();
   const link = "https://x/pair#abc";
   await act(async () => {
     mockCam.onQr?.(link);
@@ -173,7 +173,7 @@ test.each(["ios", "android"] as const)(
       await render(<Scanner app={f.app} onClose={() => {}} />);
       expect(screen.getByText("This phone can't scan codes here. Paste the link instead.")).toBeOnTheScreen();
       expect(screen.queryByTestId("camera")).toBeNull();
-      expect(screen.queryByText("Point the camera at the code on your computer.")).toBeNull();
+      expect(screen.queryByText("Point at the code")).toBeNull();
       await fireEvent.changeText(screen.getByLabelText("Paste a link"), "https://x/pair#abc");
       await fireEvent.press(screen.getByRole("button", { name: "Use this link" }));
       expect(f.calls.useScannedLink).toHaveBeenCalledWith("https://x/pair#abc");

@@ -14,6 +14,6 @@ import App from "../src/App";
 
 test("shows the app name", async () => {
   await render(<App />);
-  expect(await screen.findByText("Scan the code on your computer")).toBeOnTheScreen();
+  expect(await screen.findByText("Control your computer from here")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Try the demo" })).toBeOnTheScreen();
 });

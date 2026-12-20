@@ -16,7 +16,6 @@ function deps(over: Partial<Deps> = {}): Deps & { clock: { t: number } } {
     save: async () => {},
     forget: async () => {},
     now: () => clock.t,
-    online: () => true,
     deviceName: async () => "Test phone",
     approvalKey: {
       create: async () => "",
@@ -420,6 +419,21 @@ describe("pairing", () => {
     expect(pairMock).not.toHaveBeenCalled();
     app.dispose();
   });
+  it.each([
+    ["no-reply", "The computer didn't answer. The code may have expired (it lasts 5 minutes) or already been used. Make a new one on your computer."],
+    ["denied", "The computer didn't allow this phone. If you meant to, make a new code and try again."],
+    ["network", "This phone couldn't get through. Check its internet connection and try again."],
+    ["wrong-computer", "Another computer answered, not the one in the code. Nothing was paired."],
+    ["older", "Plutos on your computer is too old for this app. Update it there, then make a new code."],
+    ["newer", "Your computer has a newer Plutos. Update this app, then try again."],
+    ["protocol", "Something went wrong on the way. Make a new code on your computer and try again."],
+  ] as const)("says in plain words why it failed: %s", async (reason, words) => {
+    pairMock.mockRejectedValue(new LinkError(reason, "x"));
+    const app = new App(deps({ approvalKey: keys(async () => "NEW") }));
+    app.useScannedLink(link);
+    await app.startPairing();
+    expect(app.get().boot).toEqual({ name: "pair-failed", reason: words, again: reason === "network" });
+  });
   it("tells the person when making the key fails", async () => {
     const { ApprovalKeyError } = jest.requireActual("../../src/native/approvalKey");
     const app = new App(deps({ approvalKey: keys(async () => { throw new ApprovalKeyError("unavailable"); }) }));
@@ -739,7 +753,8 @@ describe("a connection that comes and goes", () => {
     expect(p.app.get().questions).toHaveLength(2);
     await jest.advanceTimersByTimeAsync(3_100);
     expect(p.app.get().questions.map((q) => q.id)).toEqual(["other"]);
-    expect(p.app.get().tasks[0]).toMatchObject({ status: "lost", result: "It was answered, or ran out of time, while this phone wasn't connected." });
+    expect(p.app.get().tasks[0]).toMatchObject({ status: "lost" });
+    expect(p.app.get().tasks[0]!.result).toBeUndefined();
     p.app.dispose();
   });
 });

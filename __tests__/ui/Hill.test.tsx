@@ -1,7 +1,9 @@
 import React from "react";
 import { Text, useWindowDimensions } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { headroom, Hill, Place, rise, sideways } from "../../src/ui/Hill";
+import { headroom, Hill, Place, rise, sideways, Sky } from "../../src/ui/Hill";
+import { Screen } from "../../src/ui/Screen";
+import { fake, states, T0 } from "../../tests/ui/fixtures";
 
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions");
 const size = (width: number, height: number) => (useWindowDimensions as unknown as jest.Mock).mockReturnValue({ width, height, scale: 2, fontScale: 1 });
@@ -51,4 +53,29 @@ test.each([
   for (const t of ["Done", "Ask Plutos", "Your 6 bills are in the Bills folder."]) expect(screen.getByText(t)).toBeOnTheScreen();
   await fireEvent.press(screen.getByTestId("hill", { includeHiddenElements: true }));
   expect(away).toHaveBeenCalledTimes(1);
+});
+
+// The layout engine keeps the size a View had in a column when the same View then
+// stands in a row: turned with a panel open, the app showed a strip 14 points wide.
+test.each([
+  ["a panel", () => <Place id="x" sky={<Text>Done</Text>} children={<Text>Your 6 bills are in the Bills folder.</Text>} />],
+  ["the picture", () => <Screen state={fake(states.rest!).state} now={T0} onClose={() => {}} onTake={() => {}} onStop={async () => {}} />],
+])("%s is laid out from the start again when the phone turns", async (_n, page) => {
+  size(390, 844);
+  const view = await render(page());
+  const before = screen.getByTestId("page");
+  await view.rerender(page());
+  expect(screen.getByTestId("page")).toBe(before);
+  size(844, 390);
+  await view.rerender(page());
+  expect(screen.getByTestId("page")).not.toBe(before);
+});
+
+test.each([
+  ["upright, the way out is in the corner", 390, 844, ["Demo computer", "Leave the demo", "Nothing needs you"]],
+  ["on its side it is under the words, so the computer's name has room", 844, 390, ["Demo computer", "Nothing needs you", "Leave the demo"]],
+])("%s", async (_n, w, h, order) => {
+  size(w, h);
+  await render(<Sky name="Demo computer" title="Nothing needs you" way={<Text>Leave the demo</Text>} />);
+  expect(screen.getAllByText(/./).map((t) => t.props.children)).toEqual(order);
 });

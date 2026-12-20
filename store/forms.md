@@ -33,7 +33,7 @@ None of it is linked to a name or account (the app has none), used for tracking 
 |---|---|
 | The pairing record, in the Keychain or Keystore, this device only | `src/link/keystore.ts:57` |
 | The approval key, in security hardware, used only after the person's check | `ios/Plutos/ApprovalKey.swift:101`, `android/app/src/main/java/org/plutos/phone/ApprovalKeyModule.kt:173` |
-| Tasks, questions and pictures: in memory only | `src/state/app.ts:64` |
+| Tasks, questions and pictures: in memory only | `src/state/app.ts:65` |
 | No Android backup | `android/app/src/main/AndroidManifest.xml:17` |
 
 ## Apple: App Privacy

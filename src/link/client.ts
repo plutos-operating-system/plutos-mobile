@@ -41,9 +41,11 @@ export interface ClientEvents {
   onStatus?(status: Status): void;
 }
 
-/** `lost`: the request was sent but no answer came, so the computer may still have done it. */
+/** `lost`: the request was sent but no answer came, so the computer may still have done it, or be at it. */
 export type Answer = { ok: true; res: Res } | { ok: false; why: string; lost?: boolean };
 
+/** The link's line when Plutos took the request and hasn't answered for two minutes. It may go on with it. */
+const NO_ANSWER_YET = "The assistant isn't answering right now.";
 /** Away longer than this, a live connection may be dead without knowing it. */
 export const STALE_AFTER_MS = 30_000;
 /** How long the check after coming back waits for its answer. */
@@ -215,7 +217,7 @@ export class LinkClient {
         if (p && m.id !== null) {
           clearTimeout(p.timer);
           this.pending.delete(m.id);
-          p.resolve({ ok: false, why: m.why });
+          p.resolve({ ok: false, why: m.why, ...(m.why === NO_ANSWER_YET && { lost: true }) });
         }
         break;
       }

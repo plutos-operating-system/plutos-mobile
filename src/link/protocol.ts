@@ -46,7 +46,9 @@ export interface Status {
   protocol: number;
   version?: string;
   locked?: boolean;
-  /** Something is using the screen. Left out when nothing is; before protocol 6, never said. */
+  /** Plutos uses a cloud model. A job on the screen that does counts from start to end. Left out when it doesn't. */
+  cloud_in_use?: boolean;
+  /** Something is using the screen. Left out when nothing is; before protocol 6, or by a link before version 3, never said. */
   screen_session?: boolean;
 }
 
@@ -60,10 +62,13 @@ export interface SessionView {
 
 export type Ev =
   | { type: "progress"; data: { phase: SessionPhase; step: number; text: string } }
+  /** Follows every `progress`, with the same news. */
   | { type: "session"; data: SessionView }
   | { type: "question"; data: PendingQuestion & { expires_in_secs: number } }
+  /** After a yes to a change this comes only when the change is done. */
   | { type: "question_closed"; data: { id: string; how: "approved" | "declined" | "expired" | "failed" | string } }
-  | { type: "status"; data: { protocol: number } }
+  /** Plutos started again, or had more news than it could send. */
+  | { type: "status"; data: Status }
   | { type: "revoked" };
 
 export interface Hello {

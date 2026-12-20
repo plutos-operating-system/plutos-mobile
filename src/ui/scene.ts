@@ -72,7 +72,7 @@ export function sky(scene: Scene, s: AppState): { title: string; sub?: string } 
     case "phone":
       return { title: "This phone" };
     case "question":
-      return { title: questions(s) };
+      return { title: questions(s), sub: s.locked ? "Your computer is locked." : undefined };
     case "job":
       return { title: word(scene.job), sub: scene.job.status === "waiting" ? "At your computer." : undefined };
     case "end":
@@ -80,6 +80,8 @@ export function sky(scene: Scene, s: AppState): { title: string; sub?: string } 
     case "rest":
       if (s.demo) return { title: "Nothing needs you", sub: "A pretend computer, to try things on." };
       if (s.conn !== "live") return { title: "Connecting to your computer" };
+      // It keeps its questions to itself, so nobody here knows whether something waits.
+      if (s.locked) return { title: "Your computer is locked", sub: "Unlock it to go on." };
       return { title: "Nothing needs you", sub: "Your computer is on." };
   }
 }
@@ -97,7 +99,7 @@ export function linesOf(q: { summary: string; details: string[] }): string[] {
 /** What came of a job, without the word the sky already says. */
 export function said(t: Task): string {
   const result = t.result?.trim() ?? "";
-  if (t.status === "lost") return result || "This phone wasn't always connected, so it has no news of this job.";
+  if (t.status === "lost") return result || "There's no news of how it went. Look at your computer to be sure.";
   const words = result.replace(/^(Done|Stopped)\.(\s+|$)/, "");
   return t.partly ? `${words} That was one part of what you asked. Ask again for the rest.`.trim() : words;
 }

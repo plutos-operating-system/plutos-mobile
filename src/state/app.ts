@@ -3,7 +3,7 @@
 import { getDeviceName } from "react-native-device-info";
 import { ALLOW_LOCAL_WS } from "../config";
 import { fromBase64, toBase64 } from "../link/bytes";
-import { LinkClient, type Answer, type ClientConfig, type ClientEvents, type ConnState } from "../link/client";
+import { CHECK_MS, LinkClient, type Answer, type ClientConfig, type ClientEvents, type ConnState } from "../link/client";
 import {
   forgetPairing,
   loadPairing,
@@ -68,6 +68,8 @@ export interface AppState {
   computerName: string;
   level: Level;
   protocol: number;
+  /** The computer is locked: it takes no answers, sends no pictures, and keeps its questions to itself. */
+  locked: boolean;
   tasks: Task[];
   questions: Question[];
   shot: Shot;
@@ -100,7 +102,7 @@ export interface Connection {
   stop(): void;
   /** Try now; `awayMs` is how long the app was in the background. */
   nudge(awayMs?: number): void;
-  request(req: Request): Promise<Answer>;
+  request(req: Request, ms?: number): Promise<Answer>;
   state: ConnState;
 }
 
@@ -132,7 +134,10 @@ export function rnDeps(): Deps {
 const QUESTION_LIFE_MS = 10 * 60_000;
 /** The computer's own line on a question that only it takes a yes to. */
 const APPROVE_ON_COMPUTER = "Approve this on your computer.";
-const RAN_OUT = "That request ran out of time, so nothing was changed. Please ask again.";
+/** Its line when the first answer came from somewhere else. It says that question is closed only once the work is done. */
+const ANSWERED = "That request isn't waiting any more, so nothing was changed.";
+const RAN_OUT = "That question ran out of time. Ask again if you still want it.";
+const LOCKED = "Your computer is locked. Unlock it first, then answer.";
 /** Back after this long, Home starts at rest. */
 const REST_AFTER_MS = 5 * 60_000;
 /** The computer takes 20 requests a minute; pictures may use half, so Stop always gets through. */
@@ -143,10 +148,13 @@ const WORD_MS = 5_000;
 const PICTURE_FRESH_MS = 60_000;
 /** How long the computer gets to send its open questions again, and the news that it stopped. */
 const RESEND_MS = 3_000;
-/** Plutos from before this protocol never says whether something is using the screen. */
+/** From this protocol on Plutos says whether something uses the screen, and its link passes that on from this version. */
 const SAYS_SESSION = 6;
-/** With those, this phone loses track of a job when there is no word of it for this long. */
-const QUIET_MS = 60_000;
+const PASSES_SESSION = 3;
+/** Before that it only says that it uses the cloud, as every job on the screen does from start to end. So may an answer: ask again after this long. */
+const MAYBE_MS = 60_000;
+/** Nobody says when a locked computer is unlocked: ask this often. */
+const UNLOCK_MS = 15_000;
 
 function initial(): AppState {
   return {
@@ -155,6 +163,7 @@ function initial(): AppState {
     computerName: "",
     level: "view_and_approve",
     protocol: 1,
+    locked: false,
     tasks: [],
     questions: [],
     shot: { status: "none" },
@@ -191,17 +200,23 @@ export class App {
   /** Questions the computer hasn't sent again yet since it said that it will. */
   private unsure = new Set<string>();
   private unsureTimer: ReturnType<typeof setTimeout> | null = null;
+  /** News of those may have come while this phone wasn't listening. */
+  private missed = false;
   /** Screen jobs there has been no word of since the computer last said how it is. They may be over. */
   private silent = new Set<string>();
   private silentTimer: ReturnType<typeof setTimeout> | null = null;
   /** Since then there was news of some job: it counts more. */
   private heard = false;
-  /** Jobs this phone lost track of on this connection. Each may only be paused. */
-  private quiet = new Set<string>();
   /** How a question closed while this phone was answering it. */
   private closed = new Map<string, string>();
+  /** Questions this phone said yes to, when no answer came back. */
+  private mine = new Set<string>();
+  /** Runs after someone else's yes to a job on the screen, until the first news of it. */
+  private due: ReturnType<typeof setTimeout> | null = null;
   /** Runs after the computer said that it stopped, until the news of that comes. */
   private stopped: ReturnType<typeof setTimeout> | null = null;
+  /** Runs while the computer is locked. */
+  private lockTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(readonly deps: Deps) {
     this.state = initial();
@@ -296,7 +311,7 @@ export class App {
         },
         onHello: (h) => client === this.client && this.onHello(h),
         onEvent: (e) => client === this.client && this.onEvent(e),
-        onStatus: (s) => client === this.client && this.onStatus(s),
+        onStatus: (s) => client === this.client && this.onStatus(s, true),
       },
     );
     this.client = client;
@@ -525,25 +540,29 @@ export class App {
     this.calm();
     this.watching = false;
     this.lastShotAt = 0;
-    this.set({ tasks: [], questions: [], shot: { status: "none" }, earlier: [], paired: null });
+    this.set({ tasks: [], questions: [], shot: { status: "none" }, earlier: [], paired: null, locked: false });
   }
 
   private calm() {
-    for (const t of [this.unsureTimer, this.silentTimer, this.stopped]) if (t) clearTimeout(t);
-    this.unsureTimer = this.silentTimer = this.stopped = null;
-    for (const s of [this.unsure, this.silent, this.quiet, this.closed]) s.clear();
+    for (const t of [this.unsureTimer, this.silentTimer, this.due, this.stopped]) if (t) clearTimeout(t);
+    if (this.lockTimer) clearInterval(this.lockTimer);
+    this.unsureTimer = this.silentTimer = this.due = this.stopped = this.lockTimer = null;
+    for (const s of [this.unsure, this.silent, this.closed, this.mine]) s.clear();
   }
 
   // --------------------------------------------------------------- events
 
   private onHello(h: Hello) {
-    this.quiet.clear();
     this.set({ computerName: h.name, level: h.level, protocol: h.protocol });
     if (this.rec && (this.rec.computerName !== h.name || this.rec.level !== h.level)) {
       this.rec = { ...this.rec, computerName: h.name, level: h.level };
       this.deps.save(this.rec).catch(() => {});
     }
-    // One after the other: the computer takes four requests at once, and the person comes first.
+    if (!this.state.locked) this.look(); // else once it's unlocked
+  }
+
+  /** The changes, then a picture, one after the other: the computer takes four requests at once, and the person comes first. */
+  private look() {
     this.loadEarlier()
       .then(() => {
         const s = this.state.shot;
@@ -553,69 +572,74 @@ export class App {
       .catch(() => {});
   }
 
-  /** The computer says how it is, on connecting or when asked again. That settles what went on out of sight. */
-  private onStatus(st: Status) {
-    this.checkQuestions();
+  /** The computer says how it is, on connecting or when asked again. That settles what went on out of sight. `missed`: there may have been news meanwhile. */
+  private onStatus(st: Status, missed: boolean) {
+    this.lock(!!st.locked);
+    // A locked computer doesn't send its questions again, so nothing is known about those here.
+    if (!st.locked) this.checkQuestions(missed);
+    // How a change went that someone said yes to is said once.
+    if (missed) for (const t of this.state.tasks) if (t.mode === "ask" && t.status === "working" && t.question && !this.asked(t)) this.endTask(t.id, "lost");
     if (this.silentTimer) clearTimeout(this.silentTimer);
     const jobs = this.state.tasks.filter((t) => t.mode !== "ask" && going(t));
     this.silent = new Set(jobs.map((t) => t.id));
     this.heard = false;
+    const sure = st.protocol >= SAYS_SESSION && this.state.protocol >= PASSES_SESSION;
+    const runs = sure ? st.screen_session : st.cloud_in_use;
     // With no job here that it could be, someone else's is on the screen.
-    if (st.screen_session && !jobs.length) this.addComputerJob();
+    if (sure && runs && !jobs.length) this.addComputerJob();
     this.silentTimer = setTimeout(() => {
       this.silentTimer = null;
-      if (st.screen_session) {
-        if (!this.heard && !this.begun().length) this.addComputerJob();
-      } else if (st.protocol >= SAYS_SESSION) {
-        this.loseSilent();
-      } else {
-        this.silentTimer = setTimeout(() => this.noWord(), QUIET_MS);
-      }
+      if (!runs) this.loseSilent();
+      else if (!sure) this.silentTimer = setTimeout(() => this.silent.size && this.again().catch(() => {}), MAYBE_MS);
+      else if (!this.heard && !this.begun().length) this.addComputerJob();
     }, RESEND_MS);
   }
 
-  /** The computer now sends each question that is still open again. One that doesn't come is closed, and nobody can say how. */
-  private checkQuestions() {
+  /** Whether the question this job waits for is still here. */
+  private asked(t: Task): boolean {
+    return this.state.questions.some((q) => q.id === t.question);
+  }
+
+  private lock(on: boolean) {
+    if (on) this.lockTimer ??= setInterval(() => this.again().catch(() => {}), UNLOCK_MS);
+    else if (this.lockTimer) {
+      clearInterval(this.lockTimer);
+      this.lockTimer = null;
+    }
+    if (on === this.state.locked) return;
+    this.set({ locked: on });
+    if (!on) this.look();
+  }
+
+  /** The computer now sends each question that is still open again. One that doesn't come is closed. */
+  private checkQuestions(missed: boolean) {
+    this.missed = missed || (this.unsureTimer !== null && this.missed);
     if (this.unsureTimer) clearTimeout(this.unsureTimer);
     this.unsure = new Set(this.state.questions.map((q) => q.id));
     this.unsureTimer = setTimeout(() => {
       this.unsureTimer = null;
-      for (const id of [...this.unsure]) this.closeQuestion(id, "unknown");
+      for (const id of [...this.unsure]) this.closeQuestion(id, this.missed ? "unknown" : "taken");
       this.unsure.clear();
     }, RESEND_MS);
   }
 
-  /** Nothing heard for a while, from a Plutos that never says whether a job runs. */
-  private noWord() {
-    this.silentTimer = null;
-    const linked = new Set(this.state.tasks.map((t) => t.question));
-    // A question that a job asked on its way: the job waits for the answer, so it has no steps to tell.
-    if (this.state.questions.some((q) => !linked.has(q.id))) this.silentTimer = setTimeout(() => this.noWord(), QUIET_MS);
-    else this.loseSilent(true);
-  }
-
-  /** `maybe`: it may only be paused, and turn up again. */
-  private loseSilent(maybe = false) {
-    for (const t of this.state.tasks.filter((x) => this.silent.has(x.id) && going(x))) {
-      if (maybe) this.quiet.add(t.id);
-      this.endTask(t.id, "lost");
-    }
+  private loseSilent() {
+    for (const t of this.state.tasks) if (this.silent.has(t.id) && going(t) && !this.asked(t)) this.endTask(t.id, "lost");
     this.silent.clear();
   }
 
   /** Asks for the news again, which makes the computer say what is open and what runs. */
-  private async again(onlyQuestions = false) {
+  private async again({ missed = false, onlyQuestions = false } = {}) {
     const c = this.client;
     const a = await c?.request({ type: "subscribe" });
     if (c !== this.client || !a?.ok || a.res.type !== "status") return;
-    if (onlyQuestions) this.checkQuestions();
-    else this.onStatus(a.res.data);
+    if (!onlyQuestions) this.onStatus(a.res.data, missed);
+    else if (!a.res.data.locked) this.checkQuestions(missed);
   }
 
   private onEvent(ev: Ev) {
     switch (ev.type) {
-      case "progress":
-      case "session":
+      case "progress": // "session" is the same news once more
         this.progress(ev.data.phase, ev.data.step, ev.data.text);
         break;
       case "question":
@@ -623,6 +647,9 @@ export class App {
         break;
       case "question_closed":
         this.closeQuestion(ev.data.id, ev.data.how);
+        break;
+      case "status": // Plutos started again, or had more news than it could send
+        this.again({ missed: true }).catch(() => {});
         break;
       default:
         break;
@@ -653,44 +680,78 @@ export class App {
     const job = this.state.tasks.find((t) => t.question === q.id || asked(t));
     if (!job) return;
     this.silent.delete(job.id); // it waits, so it hasn't begun
-    if (!job.question) this.waitFor(job.id, q.id);
+    if (!job.question || job.status !== "waiting") this.waitFor(job.id, q.id, job.partly);
   }
 
   /** The job waits for this question. A Stop from before it was asked had nothing to stop. */
   private waitFor(id: string, question: string, partly?: boolean) {
-    this.patchTask(id, { status: "waiting", question, partly, stopping: undefined, stopError: undefined });
+    this.patchTask(id, { status: "waiting", question, partly, stopping: undefined, stopError: undefined, result: undefined, endedAt: undefined, away: undefined });
   }
 
-  /** A question is over: take it away, and tell the job that waited for it how it went. */
-  private closeQuestion(id: string, how: string, yes = "Approved somewhere else") {
+  /**
+   * A question is over: take it away, and tell the job that waited for it how it went.
+   * "taken": nobody says how, though this phone was listening. So someone said yes, and it's being done: the computer tells when it is.
+   * "unknown": nobody says how, and this phone may have missed it.
+   */
+  private closeQuestion(id: string, how: string) {
     const q = this.state.questions.find((x) => x.id === id);
-    if (!q) return;
     this.unsure.delete(id);
-    if (q.busy) {
+    if (q?.busy) {
       // This phone is answering it: answer() has the last word, with the computer's own words if they come.
       this.closed.set(id, how);
       return;
     }
-    this.set({ questions: this.state.questions.filter((x) => x.id !== id) });
-    const job = this.state.tasks.find((t) => t.question === id && going(t));
+    if (q) this.set({ questions: this.state.questions.filter((x) => x.id !== id) });
+    const job = this.state.tasks.find((t) => t.question === id);
     if (!job) return;
-    if (job.mode === "do" && (how === "approved" || how === "unknown")) {
+    const lost = job.status === "lost";
+    const end = this.endOf(id, how);
+    if (job.mode === "do") {
+      if (!going(job) && !lost) return;
+      if (end && how !== "approved") return this.endTask(job.id, end.status, end.result);
       // A yes only begins it. When nobody can say how its question closed, the computer's next word does.
-      this.patchTask(job.id, { status: "working" });
+      if (!q && !(lost && how === "approved")) return;
+      this.patchTask(job.id, { status: "working", endedAt: undefined, away: undefined });
+      if (how === "unknown") return;
+      this.silent.delete(job.id);
+      this.expect();
       return;
     }
+    if (!end) {
+      if (!going(job)) return;
+      if (how === "taken") this.patchTask(job.id, { status: "working" });
+      else this.endTask(job.id, "lost");
+      return;
+    }
+    // The computer's own words to this phone stay. An end that was told on less is put right.
+    const told = !going(job) && !lost && (how === "expired" || (job.status === end.status && job.result !== RAN_OUT));
+    if (job.status !== "done" && !told) this.endTask(job.id, end.status, end.result);
+  }
+
+  /** What becomes of a change when its question closes this way. Null: nobody says. */
+  private endOf(id: string, how: string): { status: TaskStatus; result: string } | null {
+    const yes = this.mine.has(id) ? "Approved" : "Approved somewhere else";
     switch (how) {
       case "approved":
-        return this.endTask(job.id, "done", `${yes}, and Plutos did it.`);
+        return { status: "done", result: `${yes}, and Plutos did it.` };
       case "failed":
-        return this.endTask(job.id, "failed", `${yes}, but it didn't work.`);
+        return { status: "failed", result: `${yes}, but it didn't work.` };
       case "declined":
-        return this.endTask(job.id, "stopped", "The answer was no, so nothing was changed.");
+        return { status: "stopped", result: "The answer was no, so nothing was changed." };
       case "expired":
-        return this.endTask(job.id, "failed", RAN_OUT);
+        return { status: "failed", result: RAN_OUT };
       default:
-        return this.endTask(job.id, "lost");
+        return null;
     }
+  }
+
+  /** A job on the screen should begin now, and say so at once. If it doesn't, the computer is asked. */
+  private expect() {
+    if (this.due) clearTimeout(this.due);
+    this.due = setTimeout(() => {
+      this.due = null;
+      this.again().catch(() => {});
+    }, RESEND_MS);
   }
 
   private addComputerJob(): Task {
@@ -712,22 +773,21 @@ export class App {
 
   /** The job that this news is about. Steps only count up: a lower one is another job's, so the one before it is over. */
   private jobOf(step: number): Task | undefined {
-    const fits = (t: Task) => step >= (t.steps.at(-1)?.n ?? 0);
     const known = this.begun().at(-1);
-    if (known && fits(known)) return known;
-    if (known) this.endTask(known.id, "lost");
-    // One this phone lost track of is found again by its next step.
-    return this.state.tasks.filter((t) => this.quiet.has(t.id) && fits(t)).at(-1);
+    if (!known || step >= (known.steps.at(-1)?.n ?? 0)) return known;
+    this.endTask(known.id, "lost");
+    return undefined;
   }
 
   private progress(phase: SessionPhase, step: number, text: string) {
     this.heard = true;
+    if (this.due) clearTimeout(this.due);
+    this.due = null;
     const final = phase === "done" || phase === "gave_up" || phase === "stopped" || phase === "limit_reached";
     // Without one, something started on the computer itself.
     const t = this.jobOf(step) ?? (final ? undefined : this.addComputerJob());
     if (!t) return;
     this.silent.delete(t.id);
-    this.quiet.delete(t.id);
     let steps = t.steps;
     if (text && step > 0 && phase === "running") {
       const last = steps.at(-1);
@@ -735,7 +795,7 @@ export class App {
       else if (steps.some((s) => s.n === step)) steps = steps.map((s) => (s.n === step ? { ...s, text } : s));
       else steps = [...steps.map((s) => ({ ...s, done: true })), { n: step, text, done: false }];
     }
-    const patch: Partial<Task> = { steps, endedAt: undefined, away: undefined };
+    const patch: Partial<Task> = { steps };
     if (phase === "done") {
       patch.status = "done";
       patch.steps = steps.map((s) => ({ ...s, done: true }));
@@ -761,7 +821,7 @@ export class App {
     }
     this.lookAgain();
     // A question the job had asked is gone with it, but Plutos 0.4.1 doesn't say so.
-    if (this.state.questions.length) this.again(true).catch(() => {});
+    if (this.state.questions.length) this.again({ onlyQuestions: true }).catch(() => {});
   }
 
   /** A job ended: the screen and the list of changes may be different now. */
@@ -876,34 +936,46 @@ export class App {
     return a.res.type === "refused" || a.res.type === "error" ? a.res.data.message : "That didn't go through.";
   }
 
+  /** Why the computer can't take an answer now, if it can't. A locked one turns it down, and its link takes no second one. */
+  private async notNow(): Promise<string | undefined> {
+    const c = this.client;
+    if (!c || !this.rec || this.state.conn !== "live") return "Not connected to your computer.";
+    // Its link takes answers only to the questions it has sent since this phone connected, and a locked computer sends none.
+    const was = this.state.locked;
+    const a = await c.request({ type: was ? "subscribe" : "status" }, CHECK_MS);
+    if (!a.ok) return a.why;
+    if (a.res.type !== "status") return undefined;
+    const st = a.res.data;
+    if (was && !st.locked) this.onStatus(st, false);
+    else this.lock(!!st.locked);
+    return st.locked ? LOCKED : undefined;
+  }
+
   async answer(id: string, yes: boolean) {
     const mark = (patch: Partial<Question>) =>
       this.set({ questions: this.state.questions.map((q) => (q.id === id ? { ...q, ...patch } : q)) });
+    // Nothing was sent. The question may have closed meanwhile.
+    const leave = (error?: string, pairAgain?: boolean) => {
+      mark({ busy: undefined, error, pairAgain });
+      this.closeNow(id);
+    };
     mark({ busy: yes ? "approve" : "decline", error: undefined, pairAgain: undefined });
     // The computer only believes an answer the phone's hardware key signed (the demo has no computer to check).
     let sig = "";
     if (!this.state.demo) {
-      if (!this.client || !this.rec || this.state.conn !== "live") {
-        // No computer to send it to: don't ask for a fingerprint first.
-        mark({ busy: undefined, error: "Not connected to your computer." });
-        return;
-      }
+      // Don't ask for a fingerprint for nothing.
+      const at = this.client;
+      const why = await this.notNow();
+      if (why !== undefined || !this.rec || at !== this.client) return leave(why);
       const summary = this.state.questions.find((q) => q.id === id)?.summary ?? "";
       // A no is signed like a yes. The phone's own page shows this while it asks who you are.
       const reason = yes ? summary : `Not now: ${summary}`;
       const asked = this.deps.approvalKey.sign(answerMessage(this.rec.room, id, yes), reason).catch((): Signed => ({ ok: false, error: "unavailable" }));
       const signed = await signWithin(asked, SIGN_MS);
       if (!signed.ok) {
-        const error =
-          signed.error === "cancelled"
-            ? undefined
-            : signed.error === "invalidated"
-              ? "Your phone's security settings changed. Pair this phone again."
-              : "Your phone couldn't confirm it's you. Try again.";
-        mark({ busy: undefined, error, pairAgain: signed.error === "invalidated" || undefined });
-        // It may have closed meanwhile.
-        this.closeNow(id);
-        return;
+        if (signed.error === "cancelled") return leave();
+        if (signed.error === "invalidated") return leave("Your phone's security settings changed. Pair this phone again.", true);
+        return leave("Your phone couldn't confirm it's you. Try again.");
       }
       sig = signed.sig;
     }
@@ -913,16 +985,25 @@ export class App {
       why: "Not connected to your computer.",
     };
     if (c !== this.client) return;
+    if (!a.ok) {
+      if (a.lost && yes) this.mine.add(id);
+      // On a connection that still works it was taken, and only the work takes longer than the link waits.
+      if (a.lost && this.state.conn === "live") return this.taken(id);
+      mark({ busy: undefined, error: a.why });
+      // A late or second answer: which questions are still open?
+      if (!this.closeNow(id)) await this.again();
+      return;
+    }
+    if (a.res.type === "error" && a.res.data.message === ANSWERED) return this.taken(id);
+    const text = this.state.questions.find((q) => q.id === id)?.summary ?? "";
     const job = this.state.tasks.find((t) => t.question === id && going(t));
-    const over = () => {
-      this.closed.delete(id);
-      this.set({ questions: this.state.questions.filter((q) => q.id !== id) });
-    };
-    if (a.ok && (a.res.type === "done" || a.res.type === "pending" || a.res.type === "session")) {
-      over();
+    this.closed.delete(id);
+    this.set({ questions: this.state.questions.filter((q) => q.id !== id) });
+    if (a.res.type === "done" || a.res.type === "pending" || a.res.type === "session") {
       const said = a.res.type === "done" ? a.res.data : undefined;
       if (job?.mode === "do" && yes) {
         // It begins, and its steps come now. The computer does one at a time, so any other is over.
+        this.silent.delete(job.id);
         this.patchTask(job.id, { status: "working" });
         for (const t of this.begun()) if (t.id !== job.id) this.endTask(t.id, "lost");
       } else if (job) {
@@ -930,28 +1011,26 @@ export class App {
       }
       return;
     }
-    if (a.ok) {
-      // The question is used up: the answer was taken, and it didn't work.
-      const now = this.deps.now();
-      const text = this.state.questions.find((q) => q.id === id)?.summary ?? "";
-      over();
-      if (job) this.endTask(job.id, "failed", this.why(a));
-      // Nothing this phone asked for, so nothing else here would say why.
-      else this.set({ tasks: [...this.restAll(), { id: `c${++this.seq}`, text, at: now, mode: "computer", status: "failed", steps: [], result: this.why(a), endedAt: now }] });
-      return;
-    }
-    mark({ busy: undefined, error: this.why(a) });
-    if (this.closeNow(id, a.lost ? "Approved" : undefined)) return;
-    // A late or second answer: which questions are still open?
-    await this.again();
+    // The question is used up: the answer was taken, and it didn't work.
+    if (job) return this.endTask(job.id, "failed", this.why(a));
+    // Nothing this phone asked for, so nothing else here would say why.
+    const now = this.deps.now();
+    this.set({ tasks: [...this.restAll(), { id: `c${++this.seq}`, text, at: now, mode: "computer", status: "failed", steps: [], result: this.why(a), endedAt: now }] });
+  }
+
+  /** The question is used up, and the computer is still at what it was about, unless it has already said how it went. */
+  private taken(id: string) {
+    const how = this.closed.get(id) ?? "taken";
+    this.closed.delete(id);
+    this.set({ questions: this.state.questions.map((q) => (q.id === id ? { ...q, busy: undefined } : q)) });
+    this.closeQuestion(id, how);
   }
 
   /** A question that closed while this phone was answering it, when that answer told nothing. */
-  private closeNow(id: string, yes?: string): boolean {
+  private closeNow(id: string): boolean {
     const how = this.closed.get(id);
     if (how === undefined) return false;
-    this.closed.delete(id);
-    this.closeQuestion(id, how, yes);
+    this.taken(id);
     if (how === "unknown" && onScreen(this.state)) this.again().catch(() => {});
     return true;
   }

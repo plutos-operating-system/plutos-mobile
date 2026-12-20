@@ -8,7 +8,7 @@ import { onScreen } from "../state/task";
 import { Corner, sideways } from "./Hill";
 import { IconClose } from "./icons";
 import { Dot, Quiet, T } from "./parts";
-import { StopButton, StopError } from "./panels/Job";
+import { AT_IT, StopButton, StopError } from "./panels/Job";
 import { canAsk, questions, word } from "./scene";
 import { GROUND, night, SKY_DOT } from "./theme";
 import { useArrival } from "./useApp";
@@ -25,9 +25,8 @@ interface Props {
 }
 
 function doing(job: Task | undefined): string {
-  if (!job) return "Nothing is running";
-  if (job.status !== "working") return word(job);
-  return job.steps.at(-1)?.text ?? (job.mode === "ask" ? "Nothing is running" : "Starting");
+  if (!job || (job.mode === "ask" && job.status === "working")) return "Your computer's screen";
+  return job.status === "working" ? (job.steps.at(-1)?.text ?? AT_IT) : word(job);
 }
 
 export function Screen({ state, job, now, onClose, onTake, onStop }: Props) {

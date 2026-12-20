@@ -201,6 +201,7 @@ describe("demo mode", () => {
 });
 
 describe("answering with the approval key", () => {
+  afterEach(() => jest.useRealTimers());
   const q = { id: "11111111-2222-3333-4444-555555555555", summary: "Delete 5 files?", expires_in_secs: 600 };
   const rec = { version: 2, linkKey: "x", approvalKey: "AA==", computerKey: "A".repeat(43) + "=", room, relay: "wss://r", computerName: "PC", level: "view_and_approve", pairedAt: 0 } as const;
   type Sign = (m: string, r: string) => Promise<{ ok: true; sig: string } | { ok: false; error: "cancelled" | "invalidated" | "unavailable" }>;
@@ -290,7 +291,6 @@ describe("answering with the approval key", () => {
     await done;
     expect(sent()).toEqual(["status"]);
     expect(app.get().questions[0]).toMatchObject({ error: "Your phone couldn't confirm it's you. Try again." });
-    jest.useRealTimers();
   });
 });
 
@@ -1079,7 +1079,7 @@ describe("a connection that comes and goes", () => {
     expect(p.app.get().tasks).toMatchObject([{ text: "a", status: "lost", steps: [{ n: 6 }] }, { mode: "computer", status: "working", steps: [{ n: 1 }] }]);
     p.app.dispose();
   });
-  it("what the computer said before a job was asked for says nothing about that job", async () => {
+  it("what the computer said before a job was asked for, or got its yes, says nothing about that job", async () => {
     const p = await start(null);
     back(p, {});
     await after(1_000);
@@ -1087,6 +1087,14 @@ describe("a connection that comes and goes", () => {
     await after(10_000);
     expect(p.app.get().tasks).toMatchObject([{ status: "working" }]);
     p.app.dispose();
+    const q = await start(null);
+    await q.app.sendTask("x", "do");
+    back(q, {});
+    await after(1_000);
+    await q.app.answer("start x", true);
+    await after(10_000);
+    expect(q.app.get().tasks).toMatchObject([{ status: "working" }]);
+    q.app.dispose();
   });
 
   // Plutos 0.4.1 never says whether a job runs, but every job on its screen uses the cloud from start to end, and it says that.
@@ -1299,11 +1307,19 @@ describe("a locked computer", () => {
     expect(p.types().every((t) => t === "subscribe")).toBe(true);
     expect(p.sent.length).toBeGreaterThanOrEqual(3);
     expect(p.sent.length).toBeLessThanOrEqual(5);
-    p.pc.locked = false;
+    // Another connection meanwhile: it still says so, and doesn't ask for what it wouldn't get.
+    const said: boolean[] = [];
+    const stop = p.app.subscribe(() => said.push(p.app.get().locked));
     p.sent.length = 0;
+    p.back();
+    await after(0);
+    stop();
+    expect(said).not.toContain(false);
+    expect(p.types()).toEqual([]);
+    p.pc.locked = false;
     await after(16_000);
     expect(p.app.get().locked).toBe(false);
-    expect(p.types()).toEqual(expect.arrayContaining(["subscribe", "history", "snapshot"]));
+    expect(p.types().filter((t) => t !== "subscribe")).toEqual(["history", "snapshot"]);
     p.sent.length = 0;
     await after(60_000);
     expect(p.types()).toEqual([]);
@@ -1370,12 +1386,16 @@ describe("news that comes late", () => {
     p.app.dispose();
   });
   it.each([
-    ["the connection was gone for a moment", (p: Awaited<ReturnType<typeof waiting>>) => (p.ev().onState("offline"), p.live(2), p.ev().onStatus?.({ protocol: 5 }))],
-    ["Plutos started again", (p: Awaited<ReturnType<typeof waiting>>) => emit(p.app, { type: "status", data: { protocol: 5 } })],
-  ])("it has no news of it when %s, until the computer says it after all", async (_name, gap) => {
+    ["the connection was gone for a moment", true],
+    ["Plutos started again", false],
+  ])("it has no news of it when %s, until the computer says it after all", async (_name, gone) => {
     const p = await waiting((req) => (req.type === "approve" ? slow : nothing()));
     await p.app.answer("q9", true);
-    gap(p);
+    if (gone) {
+      p.ev().onState("offline");
+      p.live(2);
+      p.ev().onStatus?.({ protocol: 5 });
+    } else emit(p.app, { type: "status", data: { protocol: 5 } });
     await after(3_100);
     expect(job(p)).toMatchObject({ status: "lost" });
     expect(job(p).result).toBeUndefined();

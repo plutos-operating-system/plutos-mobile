@@ -34,8 +34,11 @@ function Line({ text, now }: { text: string; now: boolean }) {
   );
 }
 
-function Steps({ steps, none }: { steps: Step[]; none: string }) {
-  if (!steps.length) return <Line text={none} now />;
+/** A job with no step to show. It may have begun long before this phone heard of it. */
+export const AT_IT = "Working on it";
+
+function Steps({ steps }: { steps: Step[] }) {
+  if (!steps.length) return <Line text={AT_IT} now />;
   return (
     <>
       {steps.map((x, i) => (
@@ -117,7 +120,7 @@ export function Job({ job, live, can, onSee, onStop, rows }: Props) {
           {job.result}
         </T>
       ) : (
-        <Steps steps={job.steps} none={screen ? "Starting" : "Working on it"} />
+        <Steps steps={job.steps} />
       )}
     </Panel>
   );

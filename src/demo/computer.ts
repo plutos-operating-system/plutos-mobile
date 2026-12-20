@@ -122,7 +122,7 @@ export class DemoComputer implements Connection {
   start() {
     this.state = "live";
     this.ev.onState("live");
-    this.ev.onHello({ protocol: 1, name: DEMO_NAME, level: "view_and_approve" });
+    this.ev.onHello({ protocol: 3, name: DEMO_NAME, level: "view_and_approve" });
   }
 
   stop() {

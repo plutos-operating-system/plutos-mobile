@@ -1,5 +1,5 @@
 import React from "react";
-import { Linking, Platform } from "react-native";
+import { Linking, Platform, useWindowDimensions } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Scanner } from "../../src/ui/Scanner";
 import { fake } from "../../tests/ui/fixtures";
@@ -33,6 +33,9 @@ jest.mock("plutos-qr-scanner", () => ({
   createQrOutput: (onCode: (text: string) => void) => mockCam.qrOutput(onCode),
 }));
 
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions");
+const size = (width: number, height: number) => (useWindowDimensions as unknown as jest.Mock).mockReturnValue({ width, height, scale: 2, fontScale: 1 });
+
 const notOnAndroid = () => {
   throw new Error("CameraObjectOutput is not available on Android!");
 };
@@ -51,6 +54,7 @@ function inRelease() {
 }
 
 beforeEach(() => {
+  size(390, 844);
   mockCam.permission = { hasPermission: true, canRequestPermission: false, requestPermission: jest.fn(async () => true) };
   mockCam.device = { id: "back" };
   mockCam.cameraFails = false;
@@ -114,6 +118,22 @@ test("Cancel closes it", async () => {
   const f = fake();
   const onClose = jest.fn();
   await render(<Scanner app={f.app} onClose={onClose} />);
+  await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("turned on its side it is laid out from the start again, and keeps the link that was typed", async () => {
+  const f = fake();
+  const onClose = jest.fn();
+  const page = () => <Scanner app={f.app} onClose={onClose} />;
+  const view = await render(page());
+  await fireEvent.changeText(screen.getByLabelText("Paste a link"), "https://x/pair#abc");
+  const before = screen.getByTestId("page");
+  size(844, 390);
+  await view.rerender(page());
+  expect(screen.getByTestId("page")).not.toBe(before);
+  expect(screen.getByText("Point at the code")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Paste a link")).toHaveDisplayValue("https://x/pair#abc");
   await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
   expect(onClose).toHaveBeenCalledTimes(1);
 });

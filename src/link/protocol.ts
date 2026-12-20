@@ -30,13 +30,14 @@ export interface PendingQuestion {
 
 /** What the computer answers a request with (agentd's Response, filtered). */
 export type Res =
-  | { type: "done"; data: { message: string; where?: Place } }
+  | { type: "done"; data: { message: string; where?: Place; change_id?: string } }
+  /** `not_run`: other things asked for at the same time. The computer drops them. */
   | { type: "needs_approval"; data: PendingQuestion & { not_run?: string[] } }
   | { type: "refused"; data: { message: string } }
   | { type: "error"; data: { message: string } }
   | { type: "session"; data: SessionView }
   | { type: "pending"; data: PendingQuestion[] }
-  | { type: "history"; data: { at_unix: number; summary: string; by?: string | null }[] }
+  | { type: "history"; data: { at_unix: number; summary: string; by?: string | null; change_id?: string | null }[] }
   | { type: "status"; data: Status }
   | { type: "snapshot"; data: { width: number; height: number; jpeg_base64: string } };
 

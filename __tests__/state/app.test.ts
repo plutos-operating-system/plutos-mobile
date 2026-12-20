@@ -532,6 +532,22 @@ describe("a job from this phone", () => {
     p.app.dispose();
   });
 
+  it("may take its first step before the answer to the yes is here", async () => {
+    let answer!: (r: Reply) => void;
+    const p = paired((req) => (req.type === "approve" ? new Promise<Reply>((r) => (answer = r)) : computer()(req)));
+    await p.app.init();
+    p.live();
+    await p.app.sendTask("x", "do");
+    const answering = p.app.answer("start x", true);
+    await soon();
+    emit(p.app, closed("start x", "approved"));
+    emit(p.app, step(1, "I'm working on it."));
+    answer(started);
+    await answering;
+    expect(p.app.get().tasks).toMatchObject([{ text: "x", status: "working", steps: [{ n: 1 }] }]);
+    p.app.dispose();
+  });
+
   it("ends with a no, and with a yes the computer then turns down", async () => {
     const p = paired(computer((req) => (req.type === "decline" ? done("Okay, I won't do that.") : nothing())));
     await p.app.init();
@@ -709,6 +725,22 @@ describe("Stop", () => {
     expect(job(p)).toMatchObject({ status: "lost", result: "I'm not using your computer right now." });
     p.app.dispose();
   });
+  it("pressed before the computer has asked its question is no Stop for the job that then begins", async () => {
+    let ask!: (r: Reply) => void;
+    const p = paired((req) => (req.type === "do" ? new Promise<Reply>((r) => (ask = r)) : req.type === "stop" ? done("I'm not using your computer right now.") : computer()(req)));
+    await p.app.init();
+    p.live();
+    const sending = p.app.sendTask("x", "do");
+    await p.app.stopTask();
+    ask({ ok: true, res: { type: "needs_approval", data: { ...startAsk("x"), not_run: [] } } });
+    await sending;
+    expect(job(p)).toMatchObject({ status: "waiting" });
+    expect(job(p).stopping).toBeUndefined();
+    await p.app.answer("start x", true);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(job(p)).toMatchObject({ status: "working" });
+    p.app.dispose();
+  });
   it("is for the job on the screen, whatever was asked since", async () => {
     const p = await running(() => new Promise<Reply>(() => {}));
     p.app.sendTask("When is my electricity bill due?", "ask").catch(() => {});
@@ -881,8 +913,8 @@ describe("a job that needs a yes", () => {
     await Promise.resolve();
     emit(p.app, closed("q9", "failed"));
     await answering;
-    expect(p.app.get().questions).toMatchObject([{ error: "The disk is full." }]);
-    expect(p.app.get().questions[0]!.busy).toBeUndefined();
+    expect(p.app.get().questions).toEqual([]);
+    expect(p.app.get().tasks).toMatchObject([{ mode: "computer", status: "failed", text: "Move 6 bills into one folder?", result: "The disk is full.", endedAt: p.d.clock.t }]);
     p.app.dispose();
   });
   it("only the computer can say yes to some, and the phone knows it", () => {
@@ -1020,6 +1052,34 @@ describe("a connection that comes and goes", () => {
     p.app.dispose();
   });
 
+  // The computer does one job at a time, and counts its steps up.
+  it("when the next job begins, the one before it is over", async () => {
+    const p = await start("a");
+    back(p, { protocol: 5 });
+    await run(p, "b");
+    expect(p.app.get().tasks).toMatchObject([{ text: "a", status: "lost" }, { text: "b", status: "working" }]);
+    await after(120_000);
+    expect(p.app.get().tasks[1]).toMatchObject({ status: "working" });
+    p.app.dispose();
+  });
+  it("steps that start again at one are another job's", async () => {
+    const p = await start("a");
+    emit(p.app, step(6, "I'm working on it."));
+    back(p, { screen_session: true });
+    emit(p.app, step(1, "I'm working on it."));
+    expect(p.app.get().tasks).toMatchObject([{ text: "a", status: "lost", steps: [{ n: 6 }] }, { mode: "computer", status: "working", steps: [{ n: 1 }] }]);
+    p.app.dispose();
+  });
+  it("what the computer said before a job was asked for says nothing about that job", async () => {
+    const p = await start(null);
+    back(p, {});
+    await after(1_000);
+    await run(p, "x");
+    await after(10_000);
+    expect(p.app.get().tasks).toMatchObject([{ status: "working" }]);
+    p.app.dispose();
+  });
+
   it("an older Plutos never says what runs, so the next step gets a minute to come", async () => {
     const p = await start("x");
     back(p, { protocol: 5 });
@@ -1084,6 +1144,22 @@ describe("a connection that comes and goes", () => {
     await after(3_100);
     expect(p.app.get().questions).toEqual([]);
     expect(p.app.get().tasks).toMatchObject([{ status: "stopped" }]);
+    p.app.dispose();
+  });
+});
+
+describe("the last news of a job", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  it("counts more than a computer that still says one runs", async () => {
+    const p = paired(computer((req) => (req.type === "subscribe" ? { ok: true, res: { type: "status", data: { protocol: 6, screen_session: true } } } : nothing())));
+    await p.app.init();
+    p.live();
+    await run(p, "x");
+    emit(p.app, { type: "question", data: { id: "other", summary: "Open Settings?", expires_in_secs: 600 } });
+    emit(p.app, step(3, "Done.", "done"));
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(p.app.get().tasks).toMatchObject([{ status: "done" }]);
     p.app.dispose();
   });
 });

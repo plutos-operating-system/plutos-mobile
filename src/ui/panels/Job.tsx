@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import React from "react";
+import { StyleSheet, View, type StyleProp, type TextStyle } from "react-native";
 import type { Step, Task } from "../../state/app";
 import { Panel } from "../Hill";
 import { Feet, Hair, Mark, T, Words } from "../parts";
@@ -45,14 +45,21 @@ function Steps({ steps, none }: { steps: Step[]; none: string }) {
   );
 }
 
-/** Stops the job on the screen; says so until the computer has answered. */
-export function StopButton({ onStop, live, as: As = Words }: { onStop(): Promise<void>; live: boolean; as?: React.ComponentType<{ label: string; disabled: boolean; tone?: "quiet"; onPress(): void }> }) {
-  const [stopping, setStopping] = useState(false);
-  const stop = () => {
-    setStopping(true);
-    onStop().finally(() => setStopping(false));
-  };
-  return <As label={stopping ? "Stopping…" : "Stop"} tone="quiet" disabled={stopping || !live} onPress={stop} />;
+/** Stops the job on the screen; says so until the computer has. */
+export function StopButton({ job, live, onStop, as: As = Words }: { job: Task; live: boolean; onStop(): void; as?: React.ComponentType<{ label: string; disabled: boolean; tone?: "quiet"; onPress(): void }> }) {
+  return <As label={job.stopping ? "Stopping…" : "Stop"} tone="quiet" disabled={!!job.stopping || !live} onPress={onStop} />;
+}
+
+/** Why a Stop didn't work. */
+export function StopError({ job, style }: { job?: Task; style?: StyleProp<TextStyle> }) {
+  if (!job?.stopError) return null;
+  return (
+    <View accessible accessibilityRole="alert">
+      <T v="small" tone="bad" style={style}>
+        {job.stopError}
+      </T>
+    </View>
+  );
 }
 
 /** Room under the newest step. */
@@ -65,7 +72,7 @@ interface Props {
   live: boolean;
   can: boolean;
   onSee(): void;
-  onStop(): Promise<void>;
+  onStop(): void;
   /** Other jobs, each a row. */
   rows?: React.ReactNode;
 }
@@ -94,10 +101,11 @@ export function Job({ job, live, can, onSee, onStop, rows }: Props) {
           <>
             {rows}
             {screen && rows && <Hair />}
+            <StopError job={job} style={s.error} />
             {screen && (
               <Feet>
                 <Words label="See the screen" onPress={onSee} />
-                {can && <StopButton onStop={onStop} live={live} />}
+                {can && <StopButton job={job} live={live} onStop={onStop} />}
               </Feet>
             )}
           </>
@@ -121,4 +129,5 @@ const s = StyleSheet.create({
   title: { paddingBottom: 12 },
   step: { flexDirection: "row", gap: 13, paddingVertical: 6 },
   waits: { marginTop: 8 },
+  error: { paddingTop: 12 },
 });

@@ -38,7 +38,7 @@ export function sceneOf(s: AppState, pick: Pick): Scene {
   return { name: going(job) ? "job" : "end", job, others: here.filter((t) => t !== job) };
 }
 
-/** A plain question that didn't change anything on the way. */
+/** A plain question that nobody had to say yes to. */
 const plain = (t: Task) => t.mode === "ask" && !t.question;
 
 /** How a job stands, in the sky's words. */
@@ -53,7 +53,7 @@ export function word(t: Task): string {
     case "stopped":
       return "Stopped";
     case "lost":
-      return t.result ? "No answer came back" : "The job has ended";
+      return plain(t) ? "No answer came back" : "This phone lost track of it";
     default:
       return "Plutos couldn't finish";
   }
@@ -87,8 +87,9 @@ export function sky(scene: Scene, s: AppState): { title: string; sub?: string } 
 /** What came of a job, without the word the sky already says. */
 export function said(t: Task): string {
   const result = t.result?.trim() ?? "";
-  if (t.status === "lost") return result || "This phone wasn't connected when it ended, so it doesn't know how it went.";
-  return result.replace(/^(Done|Stopped)\.(\s+|$)/, "");
+  if (t.status === "lost") return result || "This phone wasn't always connected, so it has no news of this job.";
+  const words = result.replace(/^(Done|Stopped)\.(\s+|$)/, "");
+  return t.partly ? `${words} That was one part of what you asked. Ask again for the rest.`.trim() : words;
 }
 
 // --------------------------------------------------------------- what went on
@@ -101,24 +102,21 @@ export interface Row {
   at: number;
 }
 
-/** The clocks of the phone and the computer may differ this much. */
-const SLACK_MS = 60_000;
 const MOST = 100;
 
 const ended = (t: Task) => t.endedAt ?? t.at;
 
 function rows(s: AppState, jobs: Task[]): Row[] {
-  const me = s.paired?.as;
   const mine = jobs.map((t) => ({ key: t.id, text: t.text, sub: said(t) || word(t), at: ended(t) }));
-  // What this phone asked for is in both lists: the job says it better.
-  const told = (c: { at: number; by: string | null }) =>
-    me !== undefined && c.by === me && s.tasks.some((t) => t.mode !== "computer" && t.at - SLACK_MS <= c.at && c.at <= (t.endedAt ?? Infinity) + SLACK_MS);
+  // What a job of this phone's changed is in both lists: the job says it better.
+  // Only the change itself tells that: two phones can have the same name.
+  const told = new Set(s.tasks.map((t) => t.change).filter(Boolean));
   const theirs = s.earlier
-    .filter((c) => !told(c))
+    .filter((c) => !told.has(c.change))
     .map((c, i) => ({
       key: `e${i}-${c.at}`,
       text: c.text,
-      sub: c.by === null ? "Changed at your computer" : c.by === me ? "Asked from this phone" : `Asked from ${c.by}`,
+      sub: c.by === null ? "Changed at your computer" : `Asked from ${c.by}`,
       at: c.at,
     }));
   return [...mine, ...theirs].sort((a, b) => b.at - a.at);
@@ -144,6 +142,6 @@ export function lastThing(s: AppState, now: number): { text: string; when: strin
   const day = dayOf(r.at, now);
   if (day !== "Today") return { text: r.text, when: day };
   const t = s.tasks.find((x) => x.id === r.key);
-  const how = !t || t.status === "done" ? "Done" : t.status === "stopped" ? "Stopped" : "Ended";
+  const how = !t || t.status === "done" ? "Done" : t.status === "stopped" ? "Stopped" : t.status === "lost" ? "Lost track" : "Ended";
   return { text: r.text, when: `${how} at ${clock(r.at)}` };
 }

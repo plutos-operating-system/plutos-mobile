@@ -1,19 +1,24 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
-import type { Question as Q } from "../../state/app";
+import type { Question as Q, Task } from "../../state/app";
 import { Panel } from "../Hill";
-import { Button, Hair, Mark, Quiet, T, Words } from "../parts";
+import { Button, Feet, Hair, Mark, Quiet, T, Words } from "../parts";
 import { useLook } from "../theme";
 import { useLarge } from "../useApp";
 import { left } from "../when";
+import { StopButton, StopError } from "./Job";
 
 interface Props {
   q: Q;
+  /** The job on the computer's screen, if one runs. It waits behind the question. */
+  job?: Task;
   now: number;
   live: boolean;
   can: boolean;
   onAnswer(yes: boolean): void;
   onPairAgain(): void;
+  onSee(): void;
+  onStop(): void;
   /** There is another one: leads to it. */
   onOther?: () => void;
 }
@@ -21,7 +26,7 @@ interface Props {
 const WHERE = { device: "Needs your OK, on this computer", cloud: "Needs your OK, in the cloud" } as const;
 
 /** Plutos needs a yes or a no before it changes something. */
-export function Question({ q, now, live, can, onAnswer, onPairAgain, onOther }: Props) {
+export function Question({ q, job, now, live, can, onAnswer, onPairAgain, onSee, onStop, onOther }: Props) {
   const k = useLook();
   const large = useLarge();
   const wait = q.busy !== undefined || !live;
@@ -66,12 +71,14 @@ export function Question({ q, now, live, can, onAnswer, onPairAgain, onOther }: 
               )}
             </>
           )}
-          {onOther && (
-            <View style={s.other}>
-              <Hair style={s.line} />
-              <Words label="See the other question" tone="quiet" onPress={onOther} />
-            </View>
-          )}
+          {/* A question never hides the screen it is about, nor the way to stop. */}
+          <Hair style={s.line} />
+          <StopError job={job} style={s.stopError} />
+          <Feet>
+            <Words label="See the screen" onPress={onSee} />
+            {job && can && <StopButton job={job} live={live} onStop={onStop} />}
+            {onOther && <Words label="See the other question" tone="quiet" onPress={onOther} />}
+          </Feet>
         </View>
       }
     >
@@ -98,11 +105,11 @@ const s = StyleSheet.create({
   title: { marginTop: 10 },
   details: { marginTop: 14 },
   detail: { lineHeight: 28 },
-  foot: { paddingTop: 22, paddingBottom: 8 },
+  foot: { paddingTop: 22 },
   footNot: { paddingTop: 16 },
   error: { paddingBottom: 14 },
   not: { paddingBottom: 12 },
   waiting: { textAlign: "center", paddingBottom: 10 },
-  other: { alignItems: "center" },
-  line: { alignSelf: "stretch", marginTop: 4 },
+  line: { marginTop: 4 },
+  stopError: { paddingTop: 12 },
 });

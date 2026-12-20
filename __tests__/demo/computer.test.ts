@@ -46,6 +46,25 @@ describe("the demo computer", () => {
     expect(events.at(-1)).toMatchObject({ type: "progress", data: { text: "Opening Downloads" } });
   });
 
+  it("counts its steps up to the end, as a real one does", async () => {
+    const { events, demo } = make();
+    for (const yes of [true, false]) {
+      await run(demo, events, "Tidy my Downloads folder");
+      jest.advanceTimersByTime(3 * 1200);
+      const q = events.find((e) => e.type === "question");
+      await demo.request({ type: yes ? "approve" : "decline", id: q?.type === "question" ? q.data.id : "", sig: "" });
+      const steps = events.flatMap((e) => (e.type === "progress" ? [e.data.step] : []));
+      expect(steps).toEqual([1, 2, 3, 3]);
+    }
+    await run(demo, events, "When is my electricity bill due?");
+    jest.advanceTimersByTime(60_000);
+    expect(events.map((e) => (e.type === "progress" ? e.data.step : null))).toEqual([1, 2, 2]);
+    await run(demo, events, "Tidy my Downloads folder");
+    jest.advanceTimersByTime(1200);
+    await demo.request({ type: "stop" });
+    expect(events.at(-1)).toMatchObject({ type: "progress", data: { phase: "stopped", step: 1 } });
+  });
+
   it("does nothing after a no", async () => {
     const { events, demo } = make();
     const a = await demo.request({ type: "do", goal: "Can you tidy up?" });

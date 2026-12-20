@@ -52,7 +52,8 @@ export const CHECK_MS = 5_000;
 export class LinkClient {
   state: ConnState = "connecting";
   private chan: SecureChannel | null = null;
-  private nextId = 1;
+  // An answer to what the app asked before it was last closed may still come: it must not fit a new request.
+  private nextId = 1 + Math.floor(Math.random() * 2 ** 40);
   private pending = new Map<number, { resolve: (a: Answer) => void; timer: ReturnType<typeof setTimeout> }>();
   private stopped = false;
   private tries = 0;

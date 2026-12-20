@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { App, AppState, Task } from "../state/app";
-import { going } from "../state/task";
+import { going, onScreen } from "../state/task";
 import { Corner, Place, Sky } from "./Hill";
 import { IconClose, IconMore } from "./icons";
 import { Note, Pill, Row, Words } from "./parts";
@@ -31,6 +31,8 @@ export function Home({ app, state }: { app: App; state: AppState }) {
   const now = useNow(scene.name === "question" ? 1000 : 10_000);
   const live = state.conn === "live";
   const can = canAsk(state);
+  const running = onScreen(state);
+  const stop = () => app.stopTask().catch(() => {});
 
   const see = (on: boolean) => {
     setSeeing(on);
@@ -99,11 +101,14 @@ export function Home({ app, state }: { app: App; state: AppState }) {
       panel = (
         <Question
           q={q}
+          job={running}
           now={now}
           live={live}
           can={can}
           onAnswer={(yes) => app.answer(q.id, yes)}
           onPairAgain={() => app.forget()}
+          onSee={() => see(true)}
+          onStop={stop}
           onOther={other && (() => setPick({ ...NOTHING, question: other.id }))}
         />
       );
@@ -111,7 +116,7 @@ export function Home({ app, state }: { app: App; state: AppState }) {
     }
     case "job":
       id = `job ${scene.job.id} ${scene.job.status}`;
-      panel = <Job job={scene.job} live={live} can={can} onSee={() => see(true)} onStop={() => app.stopTask()} rows={others(scene.others)} />;
+      panel = <Job job={scene.job} live={live} can={can} onSee={() => see(true)} onStop={stop} rows={others(scene.others)} />;
       break;
     case "end": {
       const { job } = scene;
@@ -156,14 +161,14 @@ export function Home({ app, state }: { app: App; state: AppState }) {
       {seeing && (
         <Screen
           state={state}
-          job={"job" in scene ? scene.job : state.tasks.filter((t) => !t.away).at(-1)}
+          job={running ?? ("job" in scene ? scene.job : state.tasks.filter((t) => !t.away).at(-1))}
           now={now}
           onClose={() => {
             see(false);
-            if (state.questions.length) answerFirst();
+            if (state.questions.length && scene.name !== "question") answerFirst();
           }}
           onTake={() => app.refreshScreen()}
-          onStop={() => app.stopTask()}
+          onStop={stop}
         />
       )}
     </View>

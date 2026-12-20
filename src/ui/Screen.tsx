@@ -4,11 +4,11 @@ import React, { useRef } from "react";
 import { Animated, Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AppState, Task } from "../state/app";
-import { going } from "../state/task";
+import { onScreen } from "../state/task";
 import { Corner, sideways } from "./Hill";
 import { IconClose } from "./icons";
 import { Dot, Quiet, T } from "./parts";
-import { StopButton } from "./panels/Job";
+import { StopButton, StopError } from "./panels/Job";
 import { canAsk, questions, word } from "./scene";
 import { GROUND, night, SKY_DOT } from "./theme";
 import { useArrival } from "./useApp";
@@ -16,12 +16,12 @@ import { ago } from "./when";
 
 interface Props {
   state: AppState;
-  /** The job on Home, if there is one. */
+  /** The job on the computer's screen, or else the one on Home. */
   job?: Task;
   now: number;
   onClose(): void;
   onTake(): void;
-  onStop(): Promise<void>;
+  onStop(): void;
 }
 
 function doing(job: Task | undefined): string {
@@ -36,6 +36,7 @@ export function Screen({ state, job, now, onClose, onTake, onStop }: Props) {
   const side = sideways(width, height);
   const v = useArrival(380);
   const shot = state.shot;
+  const running = onScreen(state);
   const url = "url" in shot ? shot.url : undefined;
   const at = "at" in shot ? shot.at : undefined;
   const loading = shot.status === "loading";
@@ -78,12 +79,13 @@ export function Screen({ state, job, now, onClose, onTake, onStop }: Props) {
           {at === undefined ? "Private parts of the screen are covered." : `Taken ${ago(now - at)}. Private parts are covered.`}
         </T>
       )}
+      <StopError job={job} style={s.bad} />
     </>
   );
   const buttons = (
     <>
       <Take label={loading ? "Taking a picture…" : url ? "Take a new picture" : "Take a picture"} disabled={loading || state.conn !== "live"} onPress={onTake} />
-      {job && going(job) && job.mode !== "ask" && canAsk(state) && <StopButton as={White} onStop={onStop} live={state.conn === "live"} />}
+      {running && canAsk(state) && <StopButton as={White} job={running} live={state.conn === "live"} onStop={onStop} />}
     </>
   );
   const close = (

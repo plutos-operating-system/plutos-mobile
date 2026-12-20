@@ -2,5 +2,7 @@
     <!-- The brand's blue (brand/README.md in plutos-os): behind the p on the app's
          icon, and on its notifications. -->
     <color name="plutos_blue">#1F4FC4</color>
-    <color name="plutos_boot">#16141A</color>
+    <!-- The sky behind the app while it starts, by day. The night's is in
+         values-night/, the iPhone's is LaunchSky. -->
+    <color name="launch_sky">#195CAA</color>
 </resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen on Android 8 to 11, on top of the window's sky (values/styles.xml).
+     The list keeps the p its own size, in the middle: alone, it would be stretched. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/launch_mark" android:gravity="center" />
+</layer-list>

@@ -12,7 +12,7 @@ import { Handshake, IK, prologue, type StaticKey } from "../noise/noise";
 import { SecureChannel } from "./channel";
 import { unhex } from "./bytes";
 import { handshakeFrame, KIND_IK, parseFrame } from "./frame";
-import type { Ev, Hello, Incoming, Request, Res } from "./protocol";
+import type { Ev, Hello, Incoming, Request, Res, Status } from "./protocol";
 import { LinkError, RoomSocket } from "./room";
 
 export type ConnState = "connecting" | "live" | "offline" | "unreachable" | "removed";
@@ -37,9 +37,12 @@ export interface ClientEvents {
   onState(state: ConnState): void;
   onHello(hello: Hello): void;
   onEvent(ev: Ev): void;
+  /** Right after each hello: how the computer is. The questions still open follow, as events. */
+  onStatus?(status: Status): void;
 }
 
-export type Answer = { ok: true; res: Res } | { ok: false; why: string };
+/** `lost`: the request was sent but no answer came, so the computer may still have done it. */
+export type Answer = { ok: true; res: Res } | { ok: false; why: string; lost?: boolean };
 
 /** Away longer than this, a live connection may be dead without knowing it. */
 export const STALE_AFTER_MS = 30_000;
@@ -119,7 +122,7 @@ export class LinkClient {
     c?.close();
     for (const [id, p] of this.pending) {
       clearTimeout(p.timer);
-      p.resolve({ ok: false, why });
+      p.resolve({ ok: false, why, lost: true });
       this.pending.delete(id);
     }
   }
@@ -193,7 +196,9 @@ export class LinkClient {
         this.set("live");
         this.ev.onHello(m.hello);
         // Events only flow after the phone asks for them.
-        this.request({ type: "subscribe" }).catch(() => {});
+        this.request({ type: "subscribe" })
+          .then((a) => a.ok && a.res.type === "status" && this.ev.onStatus?.(a.res.data))
+          .catch(() => {});
         break;
       case "res": {
         const p = this.pending.get(m.id);
@@ -244,7 +249,7 @@ export class LinkClient {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        resolve({ ok: false, why: "Your computer didn't answer in time." });
+        resolve({ ok: false, why: "Your computer didn't answer in time.", lost: true });
       }, ms ?? this.cfg.requestMs ?? 130_000);
       this.pending.set(id, { resolve, timer });
       try {

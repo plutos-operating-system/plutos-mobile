@@ -37,8 +37,17 @@ export type Res =
   | { type: "session"; data: SessionView }
   | { type: "pending"; data: PendingQuestion[] }
   | { type: "history"; data: { at_unix: number; summary: string; by?: string | null }[] }
-  | { type: "status"; data: { protocol: number; version?: string; locked?: boolean } }
+  | { type: "status"; data: Status }
   | { type: "snapshot"; data: { width: number; height: number; jpeg_base64: string } };
+
+/** What the computer says about itself. */
+export interface Status {
+  protocol: number;
+  version?: string;
+  locked?: boolean;
+  /** Something is using the screen. Left out when nothing is; before protocol 6, never said. */
+  screen_session?: boolean;
+}
 
 export type SessionPhase = "starting" | "running" | "paused" | "handed_over" | "done" | "gave_up" | "stopped" | "limit_reached";
 

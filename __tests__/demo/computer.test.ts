@@ -138,6 +138,10 @@ describe("the demo computer", () => {
     const a = await asked;
     expect(a.ok && a.res.type === "done" && a.res.data.message).toBe("On 28 December. I read it in Electricity.pdf, in your Downloads folder.");
     expect(events.map((e) => e.type)).toEqual(["progress"]); // the job's own first step
+    const other = demo.request({ type: "ask", text: "Who won the match?" });
+    await jest.advanceTimersByTimeAsync(1200);
+    const b = await other;
+    expect(b.ok && b.res.type === "done" && b.res.data.message).toBe("This is a pretend computer, so it can't look that up. Pair your own to ask it anything.");
   });
 
   it("asks first when a plain request would change something", async () => {
@@ -165,6 +169,7 @@ describe("the demo computer", () => {
     events.length = 0;
     const a = await demo.request({ type: "subscribe" });
     expect(a.ok && a.res.type === "status" && a.res.data.screen_session).toBe(true);
+    jest.advanceTimersByTime(0);
     expect(events.map((e) => e.type)).toEqual(["question"]);
   });
 });

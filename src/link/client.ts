@@ -84,7 +84,8 @@ export class LinkClient {
    * Try now (the page came back to the front, or the network returned).
    * `awayMs` is how long the app was in the background: after a long time away
    * a "live" socket may be half dead (the phone slept, the network changed), so
-   * ask the computer for its status and start over if it doesn't answer.
+   * ask the computer for its status and start over if it doesn't answer. The same
+   * when the relay says that the computer left: it keeps this phone's line open.
    */
   nudge(awayMs = 0) {
     if (this.stopped || this.state === "removed" || this.running) return;
@@ -102,7 +103,8 @@ export class LinkClient {
     this.checking = true;
     try {
       const a = await this.request({ type: "status" }, CHECK_MS);
-      if (a.ok || chan !== this.chan || this.stopped || this.state === "removed") return;
+      // Any answer will do, even that this was one question too many.
+      if (a.ok || !a.lost || chan !== this.chan || this.stopped || this.state === "removed") return;
       // No answer: drop this socket and connect again now.
       this.drop("The connection dropped.");
       if (this.timer) clearTimeout(this.timer);
@@ -164,6 +166,7 @@ export class LinkClient {
       sock.listen(
         (b) => this.onBytes(chan, b),
         () => this.onClosed(chan),
+        () => this.check().catch(() => {}),
       );
       // The computer's hello arrives as the first message; `live` is set there.
     } catch (e) {
@@ -253,6 +256,8 @@ export class LinkClient {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         resolve({ ok: false, why: "Your computer didn't answer in time.", lost: true });
+        // Its link answers everything within two minutes, so nobody is at the other end any more.
+        if (ms === undefined) this.onClosed(chan);
       }, ms ?? this.cfg.requestMs ?? 130_000);
       this.pending.set(id, { resolve, timer });
       try {

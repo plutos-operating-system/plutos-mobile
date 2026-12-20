@@ -200,7 +200,7 @@ export class App {
   /** Questions the computer hasn't sent again yet since it said that it will. */
   private unsure = new Set<string>();
   private unsureTimer: ReturnType<typeof setTimeout> | null = null;
-  /** News of those may have come while this phone wasn't listening. */
+  /** Since those were last checked, this phone wasn't always listening: news of them may have come meanwhile. */
   private missed = false;
   /** Screen jobs there has been no word of since the computer last said how it is. They may be over. */
   private silent = new Set<string>();
@@ -211,7 +211,7 @@ export class App {
   private closed = new Map<string, string>();
   /** Questions this phone said yes to, when no answer came back. */
   private mine = new Set<string>();
-  /** Runs after someone else's yes to a job on the screen, until the first news of it. */
+  /** Runs from when the question of a job on the screen closed, until the first news of that job. */
   private due: ReturnType<typeof setTimeout> | null = null;
   /** Runs after the computer said that it stopped, until the news of that comes. */
   private stopped: ReturnType<typeof setTimeout> | null = null;
@@ -350,9 +350,7 @@ export class App {
   /** Takes away what can't be open any more. How it closed is for the computer to say: someone may have answered there. */
   private prune() {
     const now = this.deps.now();
-    const over = this.state.questions.filter((q) => !q.busy && q.deadline + WORD_MS <= now);
-    for (const q of over) this.closeQuestion(q.id, "unknown");
-    if (over.length && onScreen(this.state)) this.again().catch(() => {});
+    for (const q of this.state.questions) if (!q.busy && q.deadline + WORD_MS <= now) this.closeQuestion(q.id, "unknown");
   }
 
   dispose() {
@@ -548,6 +546,7 @@ export class App {
     if (this.lockTimer) clearInterval(this.lockTimer);
     this.unsureTimer = this.silentTimer = this.due = this.stopped = this.lockTimer = null;
     for (const s of [this.unsure, this.silent, this.closed, this.mine]) s.clear();
+    this.missed = false;
   }
 
   // --------------------------------------------------------------- events
@@ -566,7 +565,7 @@ export class App {
     this.loadEarlier()
       .then(() => {
         const s = this.state.shot;
-        const fresh = "at" in s && s.at !== undefined && this.deps.now() - s.at < PICTURE_FRESH_MS;
+        const fresh = s.status === "ready" && this.deps.now() - s.at < PICTURE_FRESH_MS;
         return fresh ? undefined : this.refreshScreen();
       })
       .catch(() => {});
@@ -574,9 +573,10 @@ export class App {
 
   /** The computer says how it is, on connecting or when asked again. That settles what went on out of sight. `missed`: there may have been news meanwhile. */
   private onStatus(st: Status, missed: boolean) {
+    this.missed ||= missed;
     this.lock(!!st.locked);
     // A locked computer doesn't send its questions again, so nothing is known about those here.
-    if (!st.locked) this.checkQuestions(missed);
+    if (!st.locked) this.checkQuestions();
     // How a change went that someone said yes to is said once.
     if (missed) for (const t of this.state.tasks) if (t.mode === "ask" && t.status === "working" && t.question && !this.asked(t)) this.endTask(t.id, "lost");
     if (this.silentTimer) clearTimeout(this.silentTimer);
@@ -592,7 +592,7 @@ export class App {
       if (!runs) this.loseSilent();
       else if (!sure) this.silentTimer = setTimeout(() => this.silent.size && this.again().catch(() => {}), MAYBE_MS);
       else if (!this.heard && !this.begun().length) this.addComputerJob();
-    }, RESEND_MS);
+    }, RESEND_MS + 100); // after the questions: Android may call timers that are due together in any order
   }
 
   /** Whether the question this job waits for is still here. */
@@ -613,14 +613,14 @@ export class App {
   }
 
   /** The computer now sends each question that is still open again. One that doesn't come is closed. */
-  private checkQuestions(missed: boolean) {
-    this.missed = missed || (this.unsureTimer !== null && this.missed);
+  private checkQuestions() {
     if (this.unsureTimer) clearTimeout(this.unsureTimer);
     this.unsure = new Set(this.state.questions.map((q) => q.id));
     this.unsureTimer = setTimeout(() => {
       this.unsureTimer = null;
       for (const id of [...this.unsure]) this.closeQuestion(id, this.missed ? "unknown" : "taken");
       this.unsure.clear();
+      this.missed = false;
     }, RESEND_MS);
   }
 
@@ -635,7 +635,7 @@ export class App {
     const a = await c?.request({ type: "subscribe" });
     if (c !== this.client || !a?.ok || a.res.type !== "status") return;
     if (!onlyQuestions) this.onStatus(a.res.data, missed);
-    else if (!a.res.data.locked) this.checkQuestions(missed);
+    else if (!a.res.data.locked) this.checkQuestions();
   }
 
   private onEvent(ev: Ev) {
@@ -714,8 +714,7 @@ export class App {
       // A yes only begins it. When nobody can say how its question closed, the computer's next word does.
       if (!q && !(lost && how === "approved")) return;
       this.patchTask(job.id, { status: "working", endedAt: undefined, away: undefined });
-      if (how === "unknown") return;
-      this.silent.delete(job.id);
+      if (how !== "unknown") this.silent.delete(job.id);
       this.expect();
       return;
     }
@@ -726,8 +725,8 @@ export class App {
       return;
     }
     if (job.status === "done") return;
-    // Its link counts ten minutes whatever goes on, so that says nothing about a question someone has answered.
-    if (how === "expired" && job.status !== "waiting" && !lost) return;
+    // Its link counts ten minutes whatever goes on, so that says nothing about a question that was gone before.
+    if (how === "expired" && job.status !== "waiting") return;
     // The computer's own words to this phone stay. An end that was told on less is put right.
     if (job.status === end.status && job.result !== RAN_OUT) return;
     this.endTask(job.id, end.status, end.result);
@@ -750,7 +749,7 @@ export class App {
     }
   }
 
-  /** A job on the screen should begin now, and say so at once. If it doesn't, the computer is asked. */
+  /** A job on the screen begins now, or has begun, and then says so soon. If it doesn't, the computer is asked. */
   private expect() {
     if (this.due) clearTimeout(this.due);
     this.due = setTimeout(() => {
@@ -992,8 +991,8 @@ export class App {
     if (c !== this.client) return;
     if (!a.ok) {
       if (a.lost && yes) this.mine.add(id);
-      // On a connection that still works it was taken, and only the work takes longer than the link waits.
-      if (a.lost && this.state.conn === "live") return this.taken(id);
+      // On a connection that still works it was taken, and only the work takes longer than the link waits. A no makes no work.
+      if (a.lost && this.state.conn === "live") return this.taken(id, yes ? "taken" : "unknown");
       mark({ busy: undefined, error: a.why });
       // A late or second answer: which questions are still open?
       if (!this.closeNow(id)) await this.again();
@@ -1024,19 +1023,17 @@ export class App {
   }
 
   /** The question is used up, and the computer is still at what it was about, unless it has already said how it went. */
-  private taken(id: string) {
-    const how = this.closed.get(id) ?? "taken";
+  private taken(id: string, how = "taken") {
+    const end = this.closed.get(id) ?? how;
     this.closed.delete(id);
     this.set({ questions: this.state.questions.map((q) => (q.id === id ? { ...q, busy: undefined } : q)) });
-    this.closeQuestion(id, how);
+    this.closeQuestion(id, end);
   }
 
   /** A question that closed while this phone was answering it, when that answer told nothing. */
   private closeNow(id: string): boolean {
-    const how = this.closed.get(id);
-    if (how === undefined) return false;
+    if (!this.closed.has(id)) return false;
     this.taken(id);
-    if (how === "unknown" && onScreen(this.state)) this.again().catch(() => {});
     return true;
   }
 

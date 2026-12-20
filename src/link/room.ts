@@ -15,11 +15,11 @@ export class LinkError extends Error {
 type WebSocketCtor = typeof WebSocket;
 
 export class RoomSocket {
-  /** The relay's last hint, "peer-joined" or "peer-left": never trusted. */
-  hint: string | null = null;
   closed = false;
   onBinary: ((b: Uint8Array) => void) | null = null;
   onClose: (() => void) | null = null;
+  /** The relay hints that the other side left ("peer-left"; it also says "peer-joined"). Never trusted: ask the other side. */
+  onLeft: (() => void) | null = null;
   private queue: Uint8Array[] = [];
   private waiter: { resolve: (b: Uint8Array) => void; reject: (e: LinkError) => void; timer: ReturnType<typeof setTimeout> } | null = null;
 
@@ -27,7 +27,7 @@ export class RoomSocket {
     ws.binaryType = "arraybuffer";
     ws.onmessage = (e: MessageEvent) => {
       if (typeof e.data === "string") {
-        this.hint = e.data;
+        if (e.data === "peer-left") this.onLeft?.();
         return;
       }
       const b = new Uint8Array(e.data as ArrayBuffer);
@@ -96,9 +96,10 @@ export class RoomSocket {
   }
 
   /** Switches to push delivery, handing over anything already queued. */
-  listen(f: (b: Uint8Array) => void, onClose: () => void) {
+  listen(f: (b: Uint8Array) => void, onClose: () => void, onLeft: () => void) {
     this.onBinary = f;
     this.onClose = onClose;
+    this.onLeft = onLeft;
     for (const b of this.queue.splice(0)) f(b);
     if (this.closed) onClose();
   }
@@ -106,6 +107,7 @@ export class RoomSocket {
   close() {
     this.onBinary = null;
     this.onClose = null;
+    this.onLeft = null;
     this.closed = true;
     try {
       this.ws.close();

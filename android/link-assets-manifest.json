@@ -16,18 +16,6 @@
     {
       "path": "assets/fonts/Inter-SemiBold.ttf",
       "sha1": "c5acfed5991a52673d7f166ed1b1317d49f851a5"
-    },
-    {
-      "path": "assets/fonts/Unbounded-Bold.ttf",
-      "sha1": "ffda644f11d1f61ada92b77b6730540fa21b9924"
-    },
-    {
-      "path": "assets/fonts/Unbounded-Medium.ttf",
-      "sha1": "fdbb901d07a911fa4cbe242d0b6a146acec98e42"
-    },
-    {
-      "path": "assets/fonts/Unbounded-SemiBold.ttf",
-      "sha1": "85f5076cfbf2f23fc79e05fa1f2cbece862280d4"
     }
   ]
 }

@@ -29,13 +29,18 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     reactNativeFactory?.devMenuConfiguration = devMenuConfiguration
     #endif
     
+    // White time and battery on the sky, as on the launch screen (Info.plist).
+    RCTStatusBarAppearance.setStyle(.lightContent, animated: false)
+
     reactNativeFactory?.startReactNative(
       withModuleName: "Plutos",
       in: window,
       connectionOptions: connectionOptions
     )
 
-   
+    // The launch screen's sky stays until the app's first picture. Left alone,
+    // React Native shows white there, or black at night.
+    window?.rootViewController?.view.backgroundColor = UIColor(named: "LaunchSky")
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

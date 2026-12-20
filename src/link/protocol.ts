@@ -30,15 +30,27 @@ export interface PendingQuestion {
 
 /** What the computer answers a request with (agentd's Response, filtered). */
 export type Res =
-  | { type: "done"; data: { message: string; where?: Place } }
+  | { type: "done"; data: { message: string; where?: Place; change_id?: string } }
+  /** `not_run`: other things asked for at the same time. The computer drops them. */
   | { type: "needs_approval"; data: PendingQuestion & { not_run?: string[] } }
   | { type: "refused"; data: { message: string } }
   | { type: "error"; data: { message: string } }
   | { type: "session"; data: SessionView }
   | { type: "pending"; data: PendingQuestion[] }
-  | { type: "history"; data: { at_unix: number; summary: string; by?: string | null }[] }
-  | { type: "status"; data: { protocol: number; version?: string; locked?: boolean } }
+  | { type: "history"; data: { at_unix: number; summary: string; by?: string | null; change_id?: string | null }[] }
+  | { type: "status"; data: Status }
   | { type: "snapshot"; data: { width: number; height: number; jpeg_base64: string } };
+
+/** What the computer says about itself. */
+export interface Status {
+  protocol: number;
+  version?: string;
+  locked?: boolean;
+  /** Plutos uses a cloud model. A job on the screen that does counts from start to end. Left out when it doesn't. */
+  cloud_in_use?: boolean;
+  /** Something is using the screen. Left out when nothing is; before protocol 6, or by a link before version 3, never said. */
+  screen_session?: boolean;
+}
 
 export type SessionPhase = "starting" | "running" | "paused" | "handed_over" | "done" | "gave_up" | "stopped" | "limit_reached";
 
@@ -50,10 +62,14 @@ export interface SessionView {
 
 export type Ev =
   | { type: "progress"; data: { phase: SessionPhase; step: number; text: string } }
+  /** Follows every `progress`, with the same news. */
   | { type: "session"; data: SessionView }
   | { type: "question"; data: PendingQuestion & { expires_in_secs: number } }
+  /** After a yes to a change this comes only when the change is done. */
   | { type: "question_closed"; data: { id: string; how: "approved" | "declined" | "expired" | "failed" | string } }
-  | { type: "status"; data: { protocol: number } }
+  /** Plutos started again, or had more news than it could send. */
+  | { type: "status"; data: Status }
+  /** The computer ends the connection: it removed this phone, or shuts down. */
   | { type: "revoked" };
 
 export interface Hello {

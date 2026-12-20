@@ -1,94 +1,113 @@
-// The blue look on the phone: the desktop's brand (blue #1F4FC4, light blue
-// #8FB0FF on dark, mint #7BDCC0 for done and connected) on navy surfaces, as
-// in the "Phone app" design. Dark always: this is the app people open in bed
-// to check a task.
+// The look is "On the hill": the Heart Hill wallpaper is the page, white words
+// in its sky, and one quiet panel with one blue button. Day and night follow
+// the phone.
 //
-// Contrast on ground (#131A2A): text 15.2:1, quiet 9.4:1, accent 10.6:1,
-// primary 8.1:1, bad 7.8:1. On surface (#1C2436): text 13.6:1, quiet 8.4:1,
-// accent 9.5:1, primary 7.2:1, bad 7.0:1. Ground on primary 8.1:1 (a primary
-// button); text on brand 6.2:1 (your message). All meet WCAG AA.
+// Contrast by day, on white: ink 18.3:1, quiet 5.2:1, blue 7.1:1, bad 5.5:1.
+// At night, on the panel: text 15.7:1, quiet 6.8:1, blue 8.1:1, bad 7.8:1.
+// White on the sky is 5.6:1 or more where the words are (measured on the
+// pictures); on its side a soft shade behind the words keeps it above 4.5:1.
+import { useColorScheme, type TextStyle } from "react-native";
 
-export const color = {
-  /** The brand blue: your message and the app's mark. Never text on dark. */
-  brand: "#1F4FC4",
-  /** Light blue: the primary button, the send key and the chosen tab's mark. */
-  primary: "#8FB0FF",
-  brandDeep: "#183E9C",
-  text: "#EAF0FC",
-  /** Mint: done, connected, working and "on this computer". */
-  accent: "#7BDCC0",
-  surface: "#1C2436",
-  ground: "#131A2A",
-  /** The tab bar: the same step up as a card. */
-  raise: "#1C2436",
-  quiet: "#B4BFD6",
-  /** Hairlines on dark: text at 10%. */
-  line: "rgba(234, 240, 252, 0.1)",
-  lineStrong: "rgba(234, 240, 252, 0.3)",
+export interface Look {
+  night: boolean;
+  /** The wallpaper's sky, behind it until it is drawn. The launch screen has the same. */
+  sky: string;
+  panel: string;
+  ink: string;
+  quiet: string;
+  line: string;
+  /** A field, or a picture that isn't there yet. */
+  soft: string;
+  /** The one button. */
+  main: string;
+  onMain: string;
+  /** Dots only, always with a word beside them: mint for going on, coral for "needs your OK". */
+  mint: string;
+  coral: string;
+  rest: string;
+  bad: string;
+}
+
+export const day: Look = {
+  night: false,
+  sky: "#195CAA",
+  panel: "#FFFFFF",
+  ink: "#12151C",
+  quiet: "#666D7C",
+  line: "#E8EAEF",
+  soft: "#F5F6F8",
+  main: "#1F4FC4",
+  onMain: "#FFFFFF",
+  mint: "#178A6C",
+  coral: "#E5484D",
+  rest: "#C9CED8",
+  bad: "#C2333A",
+};
+
+export const night: Look = {
+  night: true,
+  sky: "#021233",
+  panel: "#171B23",
+  ink: "#F2F4F8",
+  quiet: "#9AA3B2",
+  line: "#2A303C",
+  soft: "#0E1116",
+  main: "#8FB0FF",
+  onMain: "#12151C",
+  mint: "#7BDCC0",
+  coral: "#FF8E88",
+  rest: "#4A5160",
   bad: "#FF8E88",
-  badFill: "rgba(255, 142, 136, 0.12)",
-  badLine: "rgba(255, 142, 136, 0.35)",
-  accentFill: "rgba(123, 220, 192, 0.14)",
-  cloudFill: "#24346B",
-  cloudText: "#8FB0FF",
-  placeholder: "#B4BFD6",
-} as const;
+};
+
+/** Day or night, as the phone is set. */
+export function useLook(): Look {
+  return useColorScheme() === "dark" ? night : day;
+}
+
+/** Around the computer's picture and the camera. */
+export const GROUND = "#0E1116";
+/** The dots in the sky: the same by day and at night. */
+export const SKY_DOT = { on: night.mint, off: day.rest } as const;
+/** Over the hill when the computer is out of reach. */
+export const DIM = "rgba(11, 18, 38, 0.52)";
+export const SHADOW = "0 24px 60px rgba(9, 20, 55, 0.32)";
 
 /** One file per weight (see scripts/fonts.py): React Native picks fonts by name. */
 export const font = {
   regular: "Inter-Regular",
   medium: "Inter-Medium",
   semibold: "Inter-SemiBold",
-  bold: "Inter-Bold",
-  /** Unbounded: the three largest steps only (20px and up) and the code digits. */
-  heading: "Unbounded-SemiBold",
-  headingMedium: "Unbounded-Medium",
-  headingBold: "Unbounded-Bold",
 } as const;
 
-/**
- * The Heart type scale (px), with its tracking turned into points. The phone
- * reads body text at 16 like #56 (Heart's 14 is for a desktop at arm's
- * length). Every size grows with the phone's text size setting.
- */
-const track = (px: number, em: number) => Math.round(px * em * 100) / 100;
+const style = (fontSize: number, lineHeight: number, fontFamily: string = font.regular, tracking = 0): TextStyle => ({
+  fontFamily,
+  fontSize,
+  lineHeight,
+  letterSpacing: Math.round(fontSize * tracking * 100) / 100,
+});
+
+/** Every size grows with the phone's text size; the largest only to 1.4 times (`T` sees to it). */
 export const type = {
-  caption: { fontSize: 12, lineHeight: 16, letterSpacing: track(12, 0.01) },
-  footnote: { fontSize: 13, lineHeight: 18, letterSpacing: track(13, -0.003) },
-  small: { fontSize: 14, lineHeight: 20, letterSpacing: track(14, -0.006) },
-  body: { fontSize: 16, lineHeight: 23, letterSpacing: track(16, -0.008) },
-  headline: { fontSize: 17, lineHeight: 22, letterSpacing: track(17, -0.013) },
-  title: { fontSize: 20, lineHeight: 25, letterSpacing: track(20, -0.017) },
-  bootTitle: { fontSize: 26, lineHeight: 31, letterSpacing: track(26, -0.025) },
-  largeTitle: { fontSize: 28, lineHeight: 34, letterSpacing: track(28, -0.021) },
-  display: { fontSize: 34, lineHeight: 40, letterSpacing: track(34, -0.022) },
+  sky: style(36, 40, font.semibold, -0.02),
+  skySide: style(32, 36, font.semibold, -0.02),
+  question: style(25, 31, font.semibold, -0.015),
+  title: style(21, 26, font.semibold, -0.015),
+  titleLong: style(19, 24, font.semibold, -0.015),
+  answer: style(18, 27),
+  sub: style(17, 24),
+  button: style(17, 22, font.semibold),
+  text: style(16, 24),
+  strong: style(16, 22, font.medium),
+  words: style(15, 20, font.semibold),
+  name: style(15, 20, font.medium),
+  small: style(14, 20),
+  day: style(14, 20, font.semibold),
+  code: style(68, 75, font.semibold, -0.03),
 } as const;
 
-export const radius = {
-  small: 12,
-  field: 14,
-  button: 16,
-  card: 22,
-  composer: 24,
-  pill: 999,
-} as const;
+/** How long things take to arrive, in ms. */
+export const motion = { panel: 320, words: 280, hill: 900, breath: 2400 } as const;
 
-export const space = {
-  xs: 4,
-  s: 8,
-  m: 12,
-  l: 16,
-  xl: 22,
-  xxl: 28,
-} as const;
-
-/** Motion, from the tokens: fast for presses, base for things arriving, a slow breath for working dots. */
-export const motion = {
-  fast: 120,
-  base: 200,
-  slow: 280,
-  loop: 1400,
-} as const;
-
-/** The smallest a control is drawn, so a thumb can hit it (Apple's 44, Android's 48). */
-export const TOUCH = 48;
+/** The smallest a control is drawn, so a thumb can hit it. */
+export const TOUCH = 44;

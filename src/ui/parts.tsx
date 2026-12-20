@@ -1,159 +1,269 @@
-// The pieces every screen is built from: text in the brand's faces, the
-// buttons, a notice, and the page the first screens sit on.
+// The pieces every panel is built from: text, the one blue button, the quiet
+// words beside it, rows, lines and dots.
 import React from "react";
-import {
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type AccessibilityRole,
-  type PressableProps,
-  type StyleProp,
-  type TextProps,
-  type TextStyle,
-  type ViewStyle,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { IconWarn } from "./icons";
-import { color, font, radius, space, type } from "./theme";
+import { Animated, Image, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from "react-native";
+import type { Shot } from "../state/app";
+import { IconGo, IconUp } from "./icons";
+import { SHADOW, TOUCH, type, useLook } from "./theme";
+import { useBreath, useLarge } from "./useApp";
+import { ago } from "./when";
 
-// ------------------------------------------------------------------ text
+// ------------------------------------------------------------------- text
 
-type Variant = "body" | "small" | "footnote" | "caption" | "bootTitle" | "emptyTitle" | "cardTitle" | "label";
+const LARGE: (keyof typeof type)[] = ["sky", "skySide", "question", "title", "titleLong", "button", "code"];
 
-const variants: Record<Variant, TextStyle> = {
-  body: { ...type.body, fontFamily: font.regular, color: color.text },
-  small: { ...type.small, fontFamily: font.regular, color: color.text },
-  footnote: { ...type.footnote, fontFamily: font.regular, color: color.quiet },
-  caption: { ...type.caption, fontFamily: font.medium, color: color.quiet },
-  bootTitle: { ...type.bootTitle, fontFamily: font.heading, color: color.text },
-  emptyTitle: { ...type.title, fontFamily: font.headingMedium, color: color.text },
-  cardTitle: { ...type.title, fontFamily: font.semibold, color: color.text },
-  label: { ...type.small, fontFamily: font.medium, color: color.quiet },
-};
-
-export function T({ v = "body", style, ...rest }: TextProps & { v?: Variant }) {
-  return <Text {...rest} style={[variants[v], style]} />;
+/** Text in Inter. It is ink unless told otherwise, and grows with the phone's text size. */
+export function T({ v = "text", tone = "ink", style, ...rest }: TextProps & { v?: keyof typeof type; tone?: "ink" | "quiet" | "bad" }) {
+  const k = useLook();
+  return <Text maxFontSizeMultiplier={LARGE.includes(v) ? 1.4 : undefined} {...rest} style={[type[v] as TextStyle, { color: k[tone] }, style]} />;
 }
 
-// --------------------------------------------------------------- buttons
+// ---------------------------------------------------------------- buttons
 
-type Kind = "primary" | "outline" | "quiet" | "danger" | "soft";
+type Press = Omit<PressableProps, "children" | "style"> & { label: string; style?: StyleProp<ViewStyle> };
 
-export interface ButtonProps extends Omit<PressableProps, "children" | "style"> {
-  label: string;
-  /** What a screen reader says, when it should differ from the words shown. */
-  a11y?: string;
-  kind?: Kind;
-  small?: boolean;
-  icon?: React.ComponentType<{ color: string; size: number }>;
-  style?: StyleProp<ViewStyle>;
-}
+const pressing = (disabled: PressableProps["disabled"], pressed: boolean): ViewStyle | undefined => (disabled ? { opacity: 0.45 } : pressed ? { opacity: 0.65 } : undefined);
 
-const ink: Record<Kind, string> = {
-  primary: color.ground,
-  outline: color.text,
-  quiet: color.quiet,
-  danger: color.bad,
-  soft: color.text,
-};
-
-export function Button({ label, a11y, kind = "quiet", small, icon: Icon, style, disabled, ...rest }: ButtonProps) {
-  const c = ink[kind];
+/** The one blue button of a panel; red only to confirm something that can't be taken back. */
+export function Button({ label, disabled, bad, style, ...rest }: Press & { bad?: boolean }) {
+  const k = useLook();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={a11y ?? label}
+      accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      hitSlop={small ? 4 : 0}
-      style={({ pressed }) => [
-        b.base,
-        small && b.small,
-        b[kind],
-        small && kind === "quiet" && b.smallQuiet,
-        disabled && b.disabled,
-        pressed && !disabled && b.pressed,
-        style,
-      ]}
+      style={({ pressed }) => [s.button, { backgroundColor: bad ? k.bad : k.main }, pressing(disabled, pressed), style]}
       {...rest}
     >
-      {Icon && <Icon color={c} size={small ? 18 : 20} />}
-      <Text style={[b.text, small && b.textSmall, { color: c }]}>{label}</Text>
+      <T v="button" style={[s.centre, { color: k.onMain }]}>
+        {label}
+      </T>
     </Pressable>
   );
 }
 
-const b = StyleSheet.create({
-  base: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: space.s,
-    minHeight: 52,
-    paddingHorizontal: space.xl,
-    paddingVertical: space.s,
-    borderRadius: radius.button,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  small: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.small, backgroundColor: "rgba(244, 230, 210, 0.08)" },
-  primary: { backgroundColor: color.primary },
-  outline: { borderColor: color.lineStrong },
-  quiet: {},
-  smallQuiet: { backgroundColor: "transparent" },
-  danger: { backgroundColor: color.badFill, borderColor: color.badLine },
-  soft: { backgroundColor: "rgba(244, 230, 210, 0.08)" },
-  disabled: { opacity: 0.45 },
-  pressed: { transform: [{ scale: 0.97 }], opacity: 0.9 },
-  text: { ...type.body, fontFamily: font.semibold, letterSpacing: -0.08, textAlign: "center", flexShrink: 1 },
-  textSmall: { ...type.small, fontFamily: font.semibold },
-});
-
-// ---------------------------------------------------------------- notice
-
-export function Notice({ children, bad, role }: { children: React.ReactNode; bad?: boolean; role?: AccessibilityRole }) {
+/** The other way on, in quiet words under the button. */
+export function Quiet({ label, disabled, color, style, ...rest }: Press & { color?: string }) {
   return (
-    <View style={[n.box, bad && n.bad]} accessible accessibilityRole={role ?? (bad ? "alert" : "text")}>
-      {bad && <IconWarn size={20} color={color.bad} />}
-      <T v="small" style={[n.text, bad && { color: color.bad }]}>
-        {children}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      style={({ pressed }) => [s.quiet, pressing(disabled, pressed), style]}
+      {...rest}
+    >
+      <T v="strong" style={[s.centre, s.semibold, !!color && { color }]}>
+        {label}
       </T>
+    </Pressable>
+  );
+}
+
+/** Words that can be pressed, at the foot of a panel. */
+export function Words({ label, tone = "ink", white, disabled, style, ...rest }: Press & { tone?: "ink" | "quiet" | "bad"; white?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      hitSlop={{ left: 8, right: 8 }}
+      style={({ pressed }) => [s.words, pressing(disabled, pressed), style]}
+      {...rest}
+    >
+      <T v="words" tone={tone} style={white && s.white}>
+        {label}
+      </T>
+    </Pressable>
+  );
+}
+
+/** The blue round with the arrow: sends what was typed. */
+export function Round({ size, ...look }: { size: number; style?: StyleProp<ViewStyle> }) {
+  const k = useLook();
+  return (
+    <View style={[s.round, { width: size, height: size, borderRadius: size / 2, backgroundColor: k.main }, look.style]}>
+      <IconUp color={k.onMain} />
     </View>
   );
 }
 
-const n = StyleSheet.create({
-  box: { flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: space.m, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: color.surface, alignSelf: "stretch" },
-  bad: { backgroundColor: color.badFill },
-  text: { flex: 1 },
-});
+// ------------------------------------------------------------ small pieces
 
-// ------------------------------------------------------------------ page
+export function Dot({ color, live = false }: { color: string; live?: boolean }) {
+  const breath = useBreath(live);
+  return <Animated.View style={[s.dot, { backgroundColor: color, opacity: breath }]} importantForAccessibility="no" />;
+}
 
-/** The first screens: one column, centred, scrolling when the text is large. */
-export function Page({ label, children }: { label: string; children: React.ReactNode }) {
-  const inset = useSafeAreaInsets();
-  // The keyboard pushes the page up on both platforms (Android draws edge to
-  // edge, so its window doesn't resize for the keyboard).
+/** A dot in the middle of the first line beside it, however large that text is. */
+export function Mark({ v = "text", color, live }: { v?: keyof typeof type; color: string; live?: boolean }) {
   return (
-    <KeyboardAvoidingView style={p.page} behavior="padding">
-      <ScrollView
-        style={p.page}
-        contentContainerStyle={[p.content, { paddingTop: inset.top + 32, paddingBottom: inset.bottom + 32 }]}
-        accessibilityLabel={label}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={p.column}>{children}</View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <View style={s.mark}>
+      <T v={v} style={s.noWidth}>
+        {" "}
+      </T>
+      <Dot color={color} live={live} />
+    </View>
   );
 }
 
-const p = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.ground },
-  content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.xxl },
-  column: { width: "100%", maxWidth: 480, alignSelf: "center", alignItems: "flex-start", gap: 18 },
+export function Hair({ style }: { style?: StyleProp<ViewStyle> }) {
+  const k = useLook();
+  return <View style={[s.hair, { backgroundColor: k.line }, style]} />;
+}
+
+/** The last words of a panel, side by side; under each other when the text is large. */
+export function Feet({ children }: { children: React.ReactNode }) {
+  return <View style={s.feet}>{children}</View>;
+}
+
+/** One line that leads somewhere. Its note goes under it when the text is large. */
+export function Row({ label, text, note, onPress, dot, line }: { label: string; text: string; note?: string; onPress(): void; dot?: string; line?: boolean }) {
+  const k = useLook();
+  const large = useLarge();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [s.row, line && [s.lined, { borderTopColor: k.line }], pressing(false, pressed)]}
+    >
+      {dot && <Dot color={dot} />}
+      <View style={s.rowText}>
+        <T v="name" numberOfLines={2}>
+          {text}
+        </T>
+        {large && note && (
+          <T v="small" tone="quiet">
+            {note}
+          </T>
+        )}
+      </View>
+      {note ? (
+        !large && (
+          <T v="small" tone="quiet" style={s.rowNote}>
+            {note}
+          </T>
+        )
+      ) : (
+        <IconGo color={k.quiet} />
+      )}
+    </Pressable>
+  );
+}
+
+/** "See the screen", with the last picture of it, small. */
+export function SeeRow({ shot, now, onPress }: { shot: Shot; now: number; onPress(): void }) {
+  const k = useLook();
+  const url = "url" in shot ? shot.url : undefined;
+  const at = "at" in shot ? shot.at : undefined;
+  const note = url && at !== undefined ? `Picture taken ${ago(now - at)}` : shot.status === "loading" ? "Taking a picture…" : "No picture yet";
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`See the screen. ${note}`} onPress={onPress} style={({ pressed }) => [s.see, pressing(false, pressed)]}>
+      <View style={[s.thumb, { backgroundColor: k.soft }]}>{url && <Image source={{ uri: url }} style={s.fill} resizeMode="cover" accessible={false} />}</View>
+      <View style={s.rowText}>
+        <T v="strong" style={s.semibold}>
+          See the screen
+        </T>
+        <T v="small" tone="quiet">
+          {note}
+        </T>
+      </View>
+      <IconGo color={k.quiet} />
+    </Pressable>
+  );
+}
+
+/** A switch with its name, and why it can't be used when it can't. */
+export function Toggle({ label, note, on, disabled, onChange }: { label: string; note?: string; on: boolean; disabled?: boolean; onChange(on: boolean): void }) {
+  const k = useLook();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={note}
+      accessibilityState={{ checked: on, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={() => onChange(!on)}
+      style={s.toggle}
+    >
+      {/* Drawn here, so it looks the same on both phones; the row is what is pressed. */}
+      <View style={[s.track, { backgroundColor: on ? k.main : k.rest }, disabled && s.off]}>
+        <View style={[s.knob, { backgroundColor: on ? k.onMain : k.panel }, on && s.knobOn]} />
+      </View>
+      <View style={s.shrink}>
+        <T v="name" tone={disabled ? "quiet" : "ink"}>
+          {label}
+        </T>
+        {note && (
+          <T v="small" tone="quiet">
+            {note}
+          </T>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------- under the panel
+
+/** "Ask Plutos": looks like a field, opens the panel with the real one. */
+export function Pill({ onPress }: { onPress(): void }) {
+  const k = useLook();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Ask Plutos"
+      onPress={onPress}
+      style={({ pressed }) => [s.pill, s.pillAsk, { backgroundColor: k.panel }, pressed && s.pressed]}
+    >
+      <T v="sub" tone="quiet" maxFontSizeMultiplier={1.4} style={s.rowText}>
+        Ask Plutos
+      </T>
+      <Round size={44} />
+    </Pressable>
+  );
+}
+
+/** In the pill's place when nothing can be asked. */
+export function Note({ children }: { children: string }) {
+  const k = useLook();
+  return (
+    <View style={[s.pill, { backgroundColor: k.panel }]} accessible accessibilityRole="text">
+      <T tone="quiet">{children}</T>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  fill: { width: "100%", height: "100%" },
+  shrink: { flexShrink: 1 },
+  pressed: { opacity: 0.92 },
+  white: { color: "#FFFFFF" },
+  centre: { textAlign: "center" },
+  semibold: { fontFamily: type.words.fontFamily },
+  button: { minHeight: 54, borderRadius: 15, alignItems: "center", justifyContent: "center", paddingHorizontal: 20, paddingVertical: 8 },
+  quiet: { minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 20, paddingVertical: 6 },
+  words: { minHeight: TOUCH, justifyContent: "center", paddingVertical: 4 },
+  round: { alignItems: "center", justifyContent: "center" },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  mark: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start" },
+  noWidth: { width: 0 },
+  hair: { height: 1 },
+  lined: { borderTopWidth: 1 },
+  feet: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 20, paddingVertical: 4 },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 50, paddingVertical: 8 },
+  rowText: { flex: 1 },
+  rowNote: { flexShrink: 0 },
+  see: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 60 },
+  thumb: { width: 96, height: 60, borderRadius: 8, overflow: "hidden" },
+  toggle: { flexDirection: "row", alignItems: "center", gap: 11, minHeight: 48, flex: 1 },
+  track: { width: 44, height: 26, borderRadius: 13, justifyContent: "center", paddingHorizontal: 3 },
+  off: { opacity: 0.5 },
+  knob: { width: 20, height: 20, borderRadius: 10 },
+  knobOn: { alignSelf: "flex-end" },
+  pill: { minHeight: 58, marginTop: 12, paddingHorizontal: 22, paddingVertical: 7, borderRadius: 29, flexDirection: "row", alignItems: "center", boxShadow: SHADOW },
+  pillAsk: { paddingRight: 7, gap: 12 },
 });

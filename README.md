@@ -2,11 +2,11 @@
 
 Control your computer from your phone. This is the phone app for
 [Plutos OS](https://github.com/plutos-operating-system/plutos-os): pair it with your
-computer once, then send the assistant a job, watch its steps, answer the questions it
-asks before anything risky, and see the computer's screen.
+computer once, then send the assistant a job, answer the questions it asks before
+anything risky, see the computer's screen, and stop the job when you want to.
 
 [![CI](https://github.com/plutos-operating-system/plutos-mobile/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/plutos-operating-system/plutos-mobile/actions/workflows/ci.yml)
-[![License: Apache 2.0](https://img.shields.io/github/license/plutos-operating-system/plutos-mobile?color=2E2B33)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/github/license/plutos-operating-system/plutos-mobile?color=0E1116)](LICENSE)
 
 > [!NOTE]
 > **Not in the App Store or Google Play yet.** The app is built and being tested.
@@ -24,6 +24,9 @@ other end is the link service, `pikko-linkd`, which lives in plutos-os
 ```
  phone app  <== encrypted ==>  plutos-relay  <== encrypted ==>  pikko-linkd  --> the assistant
 ```
+
+The computer has to be on and unlocked. While it is locked, Plutos takes no jobs, answers
+or Stop from a phone, and sends it no questions or pictures.
 
 The design of the link, its protocol and its keys is in plutos-os:
 [phone control](https://github.com/plutos-operating-system/plutos-os/blob/main/docs/design/2026-12-13-phone-control.md),
@@ -102,7 +105,7 @@ The version people see is `version` in `package.json`; keep `MARKETING_VERSION` 
 - **iPhone:** pass `CURRENT_PROJECT_VERSION=42` to `xcodebuild`. Signing is not set up yet.
 - **Notifications:** Android gets its push address from Firebase Cloud Messaging, used only to deliver notifications. The settings for Plutos's Firebase project, `google-services.json`, go in `android/app/` and are never committed (git ignores them). Without that file a build has no Firebase project: the app works, but gets no notifications. A build with the upload key stops instead. Firebase doesn't start until the person turns notifications on. The iPhone uses Apple's push service directly, with no Firebase: the module is `ios/Plutos/PushToken.swift` and the capabilities are in `ios/Plutos/Plutos.entitlements`. The keys for sending pushes are never in the app.
 - **Permissions:** `scripts/android-permissions.py` lists what the Android package asks for and fails if a library adds or drops one. CI runs it on the release build's manifest; run it on the final package at each upload too (`python3 scripts/android-permissions.py app-release.apk`).
-- **Icons and launch pictures:** `scripts/icons.sh` makes them from the brand drawing (needs `rsvg-convert`, and `PLUTOS_OS_DIR` for the brand lockup).
+- **Icons and pictures:** `PLUTOS_OS_DIR=../plutos-os scripts/icons.sh` draws the app's icons, the iPhone's launch picture, the word on the first screen and Google Play's two pictures, all from plutos-os's `brand/` (needs `rsvg-convert`). Two more are kept by hand, in Android's own format: `launch_mark.xml` and `ic_notification.xml` in `android/app/src/main/res/drawable/`.
 
 The store drafts are in `store/`. What is left before publishing is in `docs/2026-12-17-phone-store-release-plan.md`.
 

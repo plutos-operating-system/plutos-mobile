@@ -17,6 +17,8 @@ export interface PairingRecord {
   computerName: string;
   level: Level;
   pairedAt: number;
+  /** The name this phone gave the computer. Missing in older pairings. */
+  phoneName?: string;
 }
 
 const SERVICE = "org.plutos.phone.pairing";

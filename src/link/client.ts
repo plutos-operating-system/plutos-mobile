@@ -6,16 +6,21 @@
 //                                  may be off, or this phone may have been
 //                                  removed. The computer says nothing to a key
 //                                  it does not know, so the two look the same.)
-//   any -> removed                (the computer said so: an encrypted
-//                                  `revoked` event)
+//   live -> unreachable           (the computer said goodbye: `revoked`. It
+//                                  says that to a phone it removes, and to
+//                                  every phone when it shuts down, so here too
+//                                  the two look the same.)
+//
+// Whatever happened, the phone goes on trying: a computer that still knows it
+// answers again.
 import { Handshake, IK, prologue, type StaticKey } from "../noise/noise";
 import { SecureChannel } from "./channel";
 import { unhex } from "./bytes";
 import { handshakeFrame, KIND_IK, parseFrame } from "./frame";
-import type { Ev, Hello, Incoming, Request, Res } from "./protocol";
+import type { Ev, Hello, Incoming, Request, Res, Status } from "./protocol";
 import { LinkError, RoomSocket } from "./room";
 
-export type ConnState = "connecting" | "live" | "offline" | "unreachable" | "removed";
+export type ConnState = "connecting" | "live" | "offline" | "unreachable";
 
 export interface ClientConfig {
   relay: string;
@@ -37,10 +42,15 @@ export interface ClientEvents {
   onState(state: ConnState): void;
   onHello(hello: Hello): void;
   onEvent(ev: Ev): void;
+  /** Right after each hello: how the computer is. The questions still open follow, as events. */
+  onStatus?(status: Status): void;
 }
 
-export type Answer = { ok: true; res: Res } | { ok: false; why: string };
+/** `lost`: the request was sent but no answer came, so the computer may still have done it, or be at it. */
+export type Answer = { ok: true; res: Res } | { ok: false; why: string; lost?: boolean };
 
+/** The link's line when Plutos took the request and hasn't answered for two minutes. It may go on with it. */
+const NO_ANSWER_YET = "The assistant isn't answering right now.";
 /** Away longer than this, a live connection may be dead without knowing it. */
 export const STALE_AFTER_MS = 30_000;
 /** How long the check after coming back waits for its answer. */
@@ -49,7 +59,8 @@ export const CHECK_MS = 5_000;
 export class LinkClient {
   state: ConnState = "connecting";
   private chan: SecureChannel | null = null;
-  private nextId = 1;
+  // An answer to what the app asked before it was last closed may still come: it must not fit a new request.
+  private nextId = 1 + Math.floor(Math.random() * 2 ** 40);
   private pending = new Map<number, { resolve: (a: Answer) => void; timer: ReturnType<typeof setTimeout> }>();
   private stopped = false;
   private tries = 0;
@@ -78,10 +89,11 @@ export class LinkClient {
    * Try now (the page came back to the front, or the network returned).
    * `awayMs` is how long the app was in the background: after a long time away
    * a "live" socket may be half dead (the phone slept, the network changed), so
-   * ask the computer for its status and start over if it doesn't answer.
+   * ask the computer for its status and start over if it doesn't answer. The same
+   * when the relay says that the computer left: it keeps this phone's line open.
    */
   nudge(awayMs = 0) {
-    if (this.stopped || this.state === "removed" || this.running) return;
+    if (this.stopped || this.running) return;
     if (this.state === "live") {
       if (awayMs > STALE_AFTER_MS) this.check().catch(() => {});
       return;
@@ -96,7 +108,8 @@ export class LinkClient {
     this.checking = true;
     try {
       const a = await this.request({ type: "status" }, CHECK_MS);
-      if (a.ok || chan !== this.chan || this.stopped || this.state === "removed") return;
+      // Any answer will do, even that this was one question too many.
+      if (a.ok || !a.lost || chan !== this.chan || this.stopped) return;
       // No answer: drop this socket and connect again now.
       this.drop("The connection dropped.");
       if (this.timer) clearTimeout(this.timer);
@@ -119,13 +132,13 @@ export class LinkClient {
     c?.close();
     for (const [id, p] of this.pending) {
       clearTimeout(p.timer);
-      p.resolve({ ok: false, why });
+      p.resolve({ ok: false, why, lost: true });
       this.pending.delete(id);
     }
   }
 
   private retry() {
-    if (this.stopped || this.state === "removed") return;
+    if (this.stopped) return;
     const b = this.cfg.backoff ?? [1000, 2000, 5000, 10_000, 30_000];
     const delay = b[Math.min(this.tries, b.length - 1)] ?? 30_000;
     this.tries += 1;
@@ -158,18 +171,16 @@ export class LinkClient {
       sock.listen(
         (b) => this.onBytes(chan, b),
         () => this.onClosed(chan),
+        () => this.check().catch(() => {}),
       );
       // The computer's hello arrives as the first message; `live` is set there.
     } catch (e) {
       sock?.close();
       this.running = false;
-      if (e instanceof LinkError && e.reason === "no-reply") {
-        this.silent += 1;
-        if (this.silent >= (this.cfg.unreachableAfter ?? 3)) this.set("unreachable");
-        else this.set("connecting");
-      } else if (this.state !== "unreachable") {
-        this.set("offline");
-      }
+      const silent = e instanceof LinkError && e.reason === "no-reply";
+      if (silent) this.silent += 1;
+      if (this.silent >= (this.cfg.unreachableAfter ?? 3)) this.set("unreachable");
+      else if (this.state !== "unreachable") this.set(silent ? "connecting" : "offline");
       this.retry();
       return;
     }
@@ -193,7 +204,9 @@ export class LinkClient {
         this.set("live");
         this.ev.onHello(m.hello);
         // Events only flow after the phone asks for them.
-        this.request({ type: "subscribe" }).catch(() => {});
+        this.request({ type: "subscribe" })
+          .then((a) => a.ok && a.res.type === "status" && this.ev.onStatus?.(a.res.data))
+          .catch(() => {});
         break;
       case "res": {
         const p = this.pending.get(m.id);
@@ -209,15 +222,15 @@ export class LinkClient {
         if (p && m.id !== null) {
           clearTimeout(p.timer);
           this.pending.delete(m.id);
-          p.resolve({ ok: false, why: m.why });
+          p.resolve({ ok: false, why: m.why, ...(m.why === NO_ANSWER_YET && { lost: true }) });
         }
         break;
       }
       case "ev":
         if (m.ev.type === "revoked") {
-          this.stopped = true;
-          this.drop("This phone was removed.");
-          this.set("removed");
+          this.drop("Your computer ended the connection.");
+          this.set("unreachable");
+          this.retry();
         } else {
           this.ev.onEvent(m.ev);
         }
@@ -230,21 +243,21 @@ export class LinkClient {
   private onClosed(chan: SecureChannel) {
     if (chan !== this.chan) return;
     this.drop("The connection dropped.");
-    if (this.state !== "removed") {
-      this.set("offline");
-      this.retry();
-    }
+    this.set("offline");
+    this.retry();
   }
 
   /** Sends a request and waits for the answer that carries its id. */
   request(req: Request, ms?: number): Promise<Answer> {
     const chan = this.chan;
-    if (!chan || this.state === "removed") return Promise.resolve({ ok: false, why: "Not connected to your computer." });
+    if (!chan) return Promise.resolve({ ok: false, why: "Not connected to your computer." });
     const id = this.nextId++;
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        resolve({ ok: false, why: "Your computer didn't answer in time." });
+        resolve({ ok: false, why: "Your computer didn't answer in time.", lost: true });
+        // Its link answers everything within two minutes, so nobody is at the other end any more.
+        if (ms === undefined) this.onClosed(chan);
       }, ms ?? this.cfg.requestMs ?? 130_000);
       this.pending.set(id, { resolve, timer });
       try {

@@ -3,7 +3,7 @@ Plutos is the phone companion to Plutos OS, the free and open source system with
 You need a computer running Plutos OS to use it for real. You can try every part of the app first with the built-in demo, with no computer and no sign-up.
 
 GIVE IT A JOB
-Type what you want done, such as "Tidy my Downloads folder" or "Put my bills in one folder". The assistant does the work on your computer, and each step shows up on your phone in plain words. Stop it at any time.
+Type what you want done, such as "Tidy my Downloads folder" or "Put my bills in one folder". The assistant asks first, then uses your computer's screen to do it, and tells you how it went. Stop it at any time.
 
 SAY YES OR NO
 When the assistant needs your OK, for example before it deletes files, the question appears in the app with the details. Approve or decline it. Every answer is confirmed with your fingerprint, face or passcode, and your computer checks that it came from your phone.
@@ -18,7 +18,7 @@ PRIVATE BY DESIGN
 Everything between your phone and your computer is encrypted from end to end. The relay that passes it along can't read it. The app has no ads and no tracking.
 
 GOOD TO KNOW
-- Your computer must be on and connected to the internet.
+- Your computer must be on, unlocked and connected to the internet.
 - The app doesn't send notifications yet. Open it to see new questions.
 - The app is in English.
 

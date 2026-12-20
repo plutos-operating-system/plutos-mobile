@@ -1,5 +1,5 @@
 import React from "react";
-import { Linking, Platform } from "react-native";
+import { Linking, Platform, useWindowDimensions } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Scanner } from "../../src/ui/Scanner";
 import { fake } from "../../tests/ui/fixtures";
@@ -33,6 +33,9 @@ jest.mock("plutos-qr-scanner", () => ({
   createQrOutput: (onCode: (text: string) => void) => mockCam.qrOutput(onCode),
 }));
 
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions");
+const size = (width: number, height: number) => (useWindowDimensions as unknown as jest.Mock).mockReturnValue({ width, height, scale: 2, fontScale: 1 });
+
 const notOnAndroid = () => {
   throw new Error("CameraObjectOutput is not available on Android!");
 };
@@ -51,6 +54,7 @@ function inRelease() {
 }
 
 beforeEach(() => {
+  size(390, 844);
   mockCam.permission = { hasPermission: true, canRequestPermission: false, requestPermission: jest.fn(async () => true) };
   mockCam.device = { id: "back" };
   mockCam.cameraFails = false;
@@ -76,7 +80,7 @@ test("with the camera denied it says so and opens Settings", async () => {
   const open = jest.spyOn(Linking, "openSettings").mockResolvedValue();
   const f = fake();
   await render(<Scanner app={f.app} onClose={() => {}} />);
-  expect(screen.getByText("Plutos needs the camera to scan the code. Allow it in Settings.")).toBeOnTheScreen();
+  expect(screen.getByText("Plutos needs the camera to scan the code. Allow it in this phone's settings.")).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole("button", { name: "Open Settings" }));
   expect(open).toHaveBeenCalledTimes(1);
 });
@@ -86,6 +90,18 @@ test("asks for the camera when it has not been asked yet", async () => {
   const f = fake();
   await render(<Scanner app={f.app} onClose={() => {}} />);
   expect(mockCam.permission.requestPermission).toHaveBeenCalledTimes(1);
+});
+
+test("while the phone is asking for the camera, nothing says it was refused", async () => {
+  let answer: (yes: boolean) => void = () => {};
+  mockCam.permission = { hasPermission: false, canRequestPermission: true, requestPermission: jest.fn(() => new Promise<boolean>((done) => (answer = done))) };
+  const f = fake();
+  await render(<Scanner app={f.app} onClose={() => {}} />);
+  expect(screen.getByText("Point at the code")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+  await act(async () => answer(false));
+  expect(screen.getByText("Scan the code")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Open Settings" })).toBeOnTheScreen();
 });
 
 test("a scanned link is used once, even if two codes arrive", async () => {
@@ -114,6 +130,22 @@ test("Cancel closes it", async () => {
   const f = fake();
   const onClose = jest.fn();
   await render(<Scanner app={f.app} onClose={onClose} />);
+  await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("turned on its side it is laid out from the start again, and keeps the link that was typed", async () => {
+  const f = fake();
+  const onClose = jest.fn();
+  const page = () => <Scanner app={f.app} onClose={onClose} />;
+  const view = await render(page());
+  await fireEvent.changeText(screen.getByLabelText("Paste a link"), "https://x/pair#abc");
+  const before = screen.getByTestId("page");
+  size(844, 390);
+  await view.rerender(page());
+  expect(screen.getByTestId("page")).not.toBe(before);
+  expect(screen.getByText("Point at the code")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Paste a link")).toHaveDisplayValue("https://x/pair#abc");
   await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
@@ -147,7 +179,7 @@ test("on Android it scans with the app's own QR reader and uses the first code o
   expect(mockCam.objectOutput).not.toHaveBeenCalled();
   expect(mockCam.qrOutput).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("camera")).toBeOnTheScreen();
-  expect(screen.getByText("Point the camera at the code on your computer.")).toBeOnTheScreen();
+  expect(screen.getByText("Point at the code")).toBeOnTheScreen();
   const link = "https://x/pair#abc";
   await act(async () => {
     mockCam.onQr?.(link);
@@ -173,7 +205,7 @@ test.each(["ios", "android"] as const)(
       await render(<Scanner app={f.app} onClose={() => {}} />);
       expect(screen.getByText("This phone can't scan codes here. Paste the link instead.")).toBeOnTheScreen();
       expect(screen.queryByTestId("camera")).toBeNull();
-      expect(screen.queryByText("Point the camera at the code on your computer.")).toBeNull();
+      expect(screen.queryByText("Point at the code")).toBeNull();
       await fireEvent.changeText(screen.getByLabelText("Paste a link"), "https://x/pair#abc");
       await fireEvent.press(screen.getByRole("button", { name: "Use this link" }));
       expect(f.calls.useScannedLink).toHaveBeenCalledWith("https://x/pair#abc");
@@ -197,16 +229,23 @@ test("if the camera view itself fails, the paste field takes over", async () => 
   }
 });
 
-test("with no camera the paste field is there in a release build", async () => {
+// The phone needs a moment to list its cameras, and looks like one without any until then.
+test("it says there is no camera only once none has turned up; then the paste field is there, in a release build too", async () => {
+  jest.useFakeTimers();
   mockCam.device = undefined;
   const restore = inRelease();
   try {
     const f = fake();
     await render(<Scanner app={f.app} onClose={() => {}} />);
+    expect(screen.getByText("Point at the code")).toBeOnTheScreen();
+    expect(screen.queryByText("No camera found on this phone.")).toBeNull();
+    expect(screen.queryByLabelText("Paste a link")).toBeNull();
+    await act(async () => jest.advanceTimersByTime(5000));
     expect(screen.getByText("No camera found on this phone.")).toBeOnTheScreen();
     expect(screen.getByLabelText("Paste a link")).toBeOnTheScreen();
   } finally {
     restore();
+    jest.useRealTimers();
   }
 });
 

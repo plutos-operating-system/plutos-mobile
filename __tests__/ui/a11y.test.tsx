@@ -24,8 +24,8 @@ describe("every control has a label a screen reader can say", () => {
         expect(c.props.accessibilityLabel.trim()).not.toBe("");
       }
       expect(controls.length).toBeGreaterThan(0);
-      // The text fields are checked too: the name field when pairing, the task field on Tasks.
-      if (name === "invite" || name === "tasks-empty") expect(inputs.length).toBe(1);
+      // The text field is checked too: the phone's name when pairing.
+      if (name === "invite") expect(inputs.length).toBe(1);
     });
   }
 });

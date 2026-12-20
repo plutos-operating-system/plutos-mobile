@@ -64,22 +64,21 @@
 	<array>
 		<string>arm64</string>
 	</array>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<key>UIUserInterfaceStyle</key>
-	<string>Dark</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Inter-Medium.ttf</string>
-		<string>Unbounded-Bold.ttf</string>
 		<string>Inter-Bold.ttf</string>
-		<string>Unbounded-Medium.ttf</string>
 		<string>Inter-Regular.ttf</string>
-		<string>Unbounded-SemiBold.ttf</string>
 		<string>Inter-SemiBold.ttf</string>
 	</array>
 </dict>

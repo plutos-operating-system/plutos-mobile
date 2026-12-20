@@ -12,6 +12,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class FakeAgentd {
   readonly seen: Json[] = [];
   readonly questions: Json[] = [];
+  /** The computer is locked: agentd then says how it is and turns everything else down. */
+  locked = false;
+  /** A job is on the screen. */
+  private running = false;
   private server: Server;
   private subscribers = new Set<Socket>();
 
@@ -51,8 +55,22 @@ export class FakeAgentd {
     return pending;
   }
 
+  /** agentd stops and is there again: nothing that was open or running is left, and whoever listened has to ask anew. */
+  restart() {
+    this.running = false;
+    this.questions.length = 0;
+    for (const s of this.subscribers) s.destroy();
+  }
+
+  /** A job on the screen uses the cloud from start to end, and agentd says so. */
   private status(): Json {
-    return { type: "status", data: { protocol: 4, version: "interop", device_only: true, cloud_configured: false, safe_mode: null, locked: false } };
+    return { type: "status", data: { protocol: 5, version: "interop", device_only: true, cloud_configured: false, safe_mode: null, locked: this.locked, ...(this.running && { cloud_in_use: true }) } };
+  }
+
+  /** Each step is told twice, as agentd tells it. */
+  private step(phase: string, step: number, text: string) {
+    this.emit({ type: "progress", data: { phase, step, text } });
+    this.emit({ type: "session", data: { phase, step, text } });
   }
 
   private onConnection(s: Socket) {
@@ -82,6 +100,7 @@ export class FakeAgentd {
       return;
     }
     const inner: Json = req.type === "on_behalf" ? req.request : req;
+    if (this.locked && inner.type !== "status") return this.reply(s, { type: "refused", data: { message: "I can do that after you unlock." } });
     switch (inner.type) {
       case "status":
         return this.reply(s, this.status());
@@ -98,15 +117,33 @@ export class FakeAgentd {
       case "approve":
       case "decline": {
         const at = this.questions.findIndex((q) => q.id === inner.id);
-        if (at >= 0) this.questions.splice(at, 1);
+        const [q] = at >= 0 ? this.questions.splice(at, 1) : [];
         this.emit({ type: "question_closed", data: { id: inner.id, how: inner.type === "approve" ? "approved" : "declined" } });
+        if (q?.approve_label === "Start" && inner.type === "approve") {
+          this.running = true;
+          this.reply(s, { type: "session", data: { phase: "starting", text: "Starting.", step: 0, where: "cloud" } });
+          // Every step of a real job has these words.
+          for (const n of [1, 2]) this.step("running", n, "I'm working on it.");
+          return;
+        }
         return this.reply(s, { type: "done", data: { message: inner.type === "approve" ? "Done." : "Left alone." } });
       }
-      case "do":
-        this.emit({ type: "progress", data: { phase: "running", step: 1, text: "Opening the settings page" } });
-        return this.reply(s, { type: "done", data: { message: "Started." } });
-      case "stop":
-        return this.reply(s, { type: "done", data: { message: "Stopped." } });
+      case "do": {
+        const goal = String(inner.goal).trim();
+        const q = this.raise({
+          summary: `Use your computer to: ${goal}`,
+          details: [`${goal}. I'll look at your screen, then work towards this step by step. You can stop me any time.`, "This uses a cloud model. It will see your screen (with passwords hidden)."],
+          approve_label: "Start",
+          where: "cloud",
+        });
+        return this.reply(s, { type: "needs_approval", data: { ...q, not_run: [] } });
+      }
+      case "stop": {
+        const words = this.running ? "Stopped. I won't do anything more." : "I'm not using your computer right now.";
+        if (this.running) this.step("stopped", 2, words);
+        this.running = false;
+        return this.reply(s, { type: "done", data: { message: words } });
+      }
       case "snapshot":
         return this.reply(s, { type: "snapshot", data: { width: 720, height: 405, jpeg_base64: "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==" } });
       default:

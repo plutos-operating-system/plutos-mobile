@@ -2,6 +2,7 @@
 // pair with a real pikko-linkd through a real plutos-relay (tag v0.1.0), then
 // send an allowed request and see it reach (a pretend) agentd, send a
 // forbidden one and see it refused, answer a question, and get removed.
+import { toBase64 } from "../../src/link/bytes";
 import { randomSecret, rawStaticKey } from "../../src/noise/noise";
 import { WebSocket as NodeWS } from "./node-ws";
 import { LinkClient, type ConnState } from "../../src/link/client";
@@ -9,8 +10,13 @@ import { pair } from "../../src/link/pairing";
 import { parseQr } from "../../src/link/qrlink";
 import type { Ev, Hello } from "../../src/link/protocol";
 import { answerMessage } from "../../src/native/approvalKey";
+import { App } from "../../src/state/app";
 import { Rig, waitFor } from "./rig";
 import { SoftApprovalKey } from "./softkey";
+
+// What the store needs from the phone itself. Nothing here uses it.
+jest.mock("react-native-keychain", () => ({}));
+jest.mock("react-native-device-info", () => ({ getDeviceName: async () => "Pixel" }));
 
 let rig: Rig;
 beforeAll(async () => {
@@ -19,11 +25,18 @@ beforeAll(async () => {
 afterAll(async () => {
   await rig?.stop();
 });
+/** What a test opened. Left open, it would keep this program from ending, and a phone left paired would fail the next test. */
+const opened: { dispose(): void }[] = [];
+afterEach(async () => {
+  for (const o of opened.splice(0)) o.dispose();
+  for (const p of (await rig.control({ cmd: "phones" })).phones) await rig.remove(p.id);
+});
 
 async function pairPhone(name: string) {
   const qr = parseQr(`https://phone.invalid/#${await rig.qrFragment()}`, { allowLocalWs: true });
   if (!qr.ok) throw new Error("the QR link did not parse");
-  const key = rawStaticKey(randomSecret());
+  const secret = randomSecret();
+  const key = rawStaticKey(secret);
   const approval = new SoftApprovalKey();
   let phoneCode = "";
   const done = pair(qr.link, name, key, await approval.create(), { onCode: (c) => (phoneCode = c) }, { WS: NodeWS });
@@ -40,7 +53,35 @@ async function pairPhone(name: string) {
   expect((await rig.control({ cmd: "phones" })).phones).toHaveLength(0);
   expect(await rig.allow(phoneCode)).toBe(true);
   const paired = await done;
-  return { qr: qr.link, key, paired, approval };
+  return { qr: qr.link, key, paired, approval, secret, name };
+}
+
+/** The app itself, without its screens, as a phone that was paired before. */
+async function open(p: Awaited<ReturnType<typeof pairPhone>>) {
+  const app = new App({
+    load: async () => ({
+      version: 2,
+      linkKey: toBase64(p.secret),
+      approvalKey: "",
+      computerKey: toBase64(p.qr.computerKey),
+      room: p.paired.room,
+      relay: p.qr.relay,
+      computerName: p.paired.name,
+      level: p.paired.level,
+      pairedAt: Date.now(),
+      phoneName: p.name,
+    }),
+    save: async () => {},
+    forget: async () => {},
+    WS: NodeWS,
+    now: () => Date.now(),
+    deviceName: async () => p.name,
+    approvalKey: p.approval,
+    clientTimings: { backoff: [200] },
+  });
+  opened.push(app);
+  await app.init();
+  return app;
 }
 
 function connect(p: Awaited<ReturnType<typeof pairPhone>>, over: Partial<ConstructorParameters<typeof LinkClient>[0]> = {}) {
@@ -51,6 +92,7 @@ function connect(p: Awaited<ReturnType<typeof pairPhone>>, over: Partial<Constru
     { relay: p.qr.relay, room: p.paired.room, computerKey: p.qr.computerKey, key: p.key, WS: NodeWS, ...over },
     { onState: (s) => states.push(s), onHello: (h) => (hello = h), onEvent: (e) => events.push(e) },
   );
+  opened.push({ dispose: () => client.stop() });
   client.start();
   return { client, states, events, hello: () => hello };
 }
@@ -106,6 +148,24 @@ describe("the phone app against the real link and relay", () => {
     expect(rig.agentd.phoneRequests().some((r) => r.request.type === "approve" && r.request.id === q.data.id)).toBe(true);
     await waitFor("the question to close", () => c.events.some((e) => e.type === "question_closed"));
 
+    // A job on the screen asks first. Its details come with the question, and after the yes its steps.
+    const job = await c.client.request({ type: "do", goal: "open the settings page" });
+    if (!job.ok || job.res.type !== "needs_approval") throw new Error("a job on the screen didn't ask first");
+    const start = job.res.data;
+    expect(start).toMatchObject({ summary: "Use your computer to: open the settings page", approve_label: "Start", where: "cloud", not_run: [] });
+    expect(start.details?.at(-1)).toBe("This uses a cloud model. It will see your screen (with passwords hidden).");
+    await waitFor("the same question as an event", () => c.events.some((e) => e.type === "question" && e.data.id === start.id));
+    const told = c.events.find((e) => e.type === "question" && e.data.id === start.id);
+    expect(told?.type === "question" && told.data.details).toEqual(start.details);
+    const startYes = await phone.approval.sign(answerMessage(room, start.id, true), start.summary);
+    if (!startYes.ok) throw new Error("the rig key did not sign");
+    const begun = await c.client.request({ type: "approve", id: start.id, sig: startYes.sig });
+    expect(begun.ok && begun.res.type === "session" && begun.res.data.phase).toBe("starting");
+    await waitFor("its steps", () => c.events.some((e) => e.type === "progress" && e.data.step === 2));
+    const stopped = await c.client.request({ type: "stop" });
+    expect(stopped.ok && stopped.res.type === "done" && stopped.res.data.message).toBe("Stopped. I won't do anything more.");
+    await waitFor("the news that it stopped", () => c.events.some((e) => e.type === "session" && e.data.phase === "stopped"));
+
     // A request that is not on the allow-list is refused, and never reaches agentd.
     const before = rig.agentd.seen.length;
     for (const type of ["set_tier", "set_cloud_key", "Ask", "ask ", "invoke", "undo", "look", "on_behalf"]) {
@@ -128,10 +188,9 @@ describe("the phone app against the real link and relay", () => {
     if (!denied.ok) expect(denied.why).toBe("This phone can only look, not change anything.");
     expect((await c.client.request({ type: "status" })).ok).toBe(true);
 
-    // Removing the phone: the app is told, and nothing it sends is answered.
+    // Removing the phone ends its connection, and nothing it sends is answered.
     expect(await rig.remove(id)).toBe(true);
-    await waitFor("the removed state", () => c.client.state === "removed");
-    expect(c.states.at(-1)).toBe("removed");
+    await waitFor("the end of the connection", () => c.client.state === "unreachable");
     c.client.stop();
 
     // A fresh connection by the removed phone gets no reply at all.
@@ -162,6 +221,91 @@ describe("the phone app against the real link and relay", () => {
     c.client.stop();
     const id = (await rig.control({ cmd: "phones" })).phones.find((p: { name: string }) => p.name === "Pixel 9").id as string;
     expect(await rig.remove(id)).toBe(true);
+  });
+
+  // What the app says about a job rests on how the real link behaves here.
+  it("a locked computer takes no answer and keeps its questions, and the app loses neither", async () => {
+    const phone = await pairPhone("Pixel 10");
+    const answers = (id: string) => rig.agentd.phoneRequests().filter((r) => r.request.type === "approve" && r.request.id === id).length;
+    const app = await open(phone);
+    const job = () => app.get().tasks.at(-1)!;
+    const asked = (a: App, id: string) => a.get().questions.find((q) => q.id === id);
+    await waitFor("the connection to go live", () => app.get().conn === "live");
+    await app.sendTask("tidy up", "ask");
+    const first = job().question!;
+    rig.agentd.locked = true;
+    await app.answer(first, true);
+    expect(asked(app, first)).toMatchObject({ error: "Your computer is locked. Unlock it first, then answer." });
+    expect(job()).toMatchObject({ status: "waiting" });
+    expect(answers(first)).toBe(0);
+    rig.agentd.locked = false;
+    await app.answer(first, true);
+    expect(answers(first)).toBe(1);
+    expect(asked(app, first)).toBeUndefined();
+    expect(job()).toMatchObject({ status: "done" });
+
+    // The app is closed and opened again: the link has nothing to show it until the computer is unlocked.
+    await app.sendTask("tidy up", "ask");
+    const second = job().question!;
+    app.dispose();
+    rig.agentd.locked = true;
+    const later = await open(phone);
+    await waitFor("the news that it is locked", () => later.get().locked);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(later.get().questions).toEqual([]);
+    rig.agentd.locked = false;
+    await waitFor("the question, once it is unlocked", () => asked(later, second) !== undefined, 20_000);
+    expect(later.get().locked).toBe(false);
+    await later.answer(second, true);
+    expect(answers(second)).toBe(1);
+    expect(asked(later, second)).toBeUndefined();
+    later.dispose();
+
+    // Why the app looks first: an answer that comes while it is locked is turned down, and the link takes no second one.
+    const link = connect(phone);
+    await waitFor("a connection without the app", () => link.client.state === "live");
+    const raised = await link.client.request({ type: "ask", text: "tidy up" });
+    if (!raised.ok || raised.res.type !== "needs_approval") throw new Error("no question");
+    const { id } = raised.res.data;
+    const yes = await phone.approval.sign(answerMessage(phone.paired.room, id, true), "x");
+    if (!yes.ok) throw new Error("the rig key did not sign");
+    rig.agentd.locked = true;
+    const early = await link.client.request({ type: "approve", id, sig: yes.sig });
+    expect(early.ok && early.res).toMatchObject({ type: "refused", data: { message: "I can do that after you unlock." } });
+    rig.agentd.locked = false;
+    expect(await link.client.request({ type: "approve", id, sig: yes.sig })).toEqual({ ok: false, why: "That question was already answered." });
+  });
+
+  it("when Plutos starts again, the app learns that its job is gone", async () => {
+    const phone = await pairPhone("Pixel 11");
+    const app = await open(phone);
+    const job = () => app.get().tasks[0]!;
+    await waitFor("the connection to go live", () => app.get().conn === "live");
+    await app.sendTask("open the settings page", "do");
+    await app.answer(job().question!, true);
+    await waitFor("its steps", () => job().steps.at(-1)?.n === 2);
+    expect(job()).toMatchObject({ status: "working" });
+    rig.agentd.restart();
+    // The link asks Plutos anew after two seconds, and the app gives the news three more.
+    await waitFor("the end of the job", () => job().status === "lost");
+  });
+
+  // At a shutdown the link tells its phones what it also tells one that is removed. When the computer falls asleep,
+  // or loses its network, it tells nothing: the relay keeps the phone's line open, and only hints that the other side left.
+  it.each([
+    ["shuts down", "SIGTERM"],
+    ["is cut off", "SIGKILL"],
+  ] as const)("when the computer %s the app notices, and it's back when the computer is", async (how, signal) => {
+    const phone = await pairPhone(`Pixel that ${how}`);
+    const app = await open(phone);
+    await waitFor("the connection to go live", () => app.get().conn === "live");
+    await rig.stopLink(signal);
+    try {
+      await waitFor("the app to notice", () => app.get().conn !== "live");
+    } finally {
+      await rig.startLink();
+    }
+    await waitFor("the connection to be back", () => app.get().conn === "live", 30_000);
   });
 
   it("refuses a pairing with the wrong secret and never stores the phone", async () => {

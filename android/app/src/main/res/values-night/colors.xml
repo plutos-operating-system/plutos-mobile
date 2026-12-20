@@ -1,0 +1,4 @@
+<resources>
+    <!-- The sky behind the app while it starts (values/colors.xml), at night. -->
+    <color name="launch_sky">#021233</color>
+</resources>

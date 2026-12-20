@@ -6,11 +6,12 @@ import type { AppState } from "../../src/state/app";
 import { base, ended, fake, job, question, states, steps, T0 } from "../../tests/ui/fixtures";
 
 // Android's back button: the screens' own handlers, newest first, as the phone asks them.
-let handlers: (() => boolean | null | undefined)[] = [];
+type Back = Parameters<typeof BackHandler.addEventListener>[1];
+let handlers: Back[] = [];
 const back = async () => {
   let used = false;
   await act(async () => {
-    used = [...handlers].reverse().some((h) => h() === true);
+    used = [...handlers].reverse().some((h) => h({} as never) === true);
   });
   return used;
 };

@@ -3,7 +3,8 @@
 import React, { useRef } from "react";
 import { Animated, Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { going, type AppState, type Task } from "../state/app";
+import type { AppState, Task } from "../state/app";
+import { going } from "../state/task";
 import { Corner, sideways } from "./Hill";
 import { IconClose } from "./icons";
 import { Dot, Quiet, T } from "./parts";

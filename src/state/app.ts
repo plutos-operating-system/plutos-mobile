@@ -19,32 +19,9 @@ import { parseQr, relayUrl, type QrError, type QrLink } from "../link/qrlink";
 import { LinkError } from "../link/room";
 import { randomSecret, rawStaticKey, type StaticKey } from "../noise/noise";
 import { answerMessage, approvalKey, ApprovalKeyError, type ApprovalKey } from "../native/approvalKey";
+import { going, type Task, type TaskStatus } from "./task";
 
-/** "lost": it ended, or may have, while nobody could tell this phone how. */
-export type TaskStatus = "working" | "waiting" | "done" | "stopped" | "failed" | "lost";
-
-export interface Step {
-  n: number;
-  text: string;
-  done: boolean;
-}
-
-export interface Task {
-  id: string;
-  text: string;
-  at: number;
-  /** "ask" sends words and has no steps; "do" uses the screen; "computer" is a screen job this phone didn't start. */
-  mode: "ask" | "do" | "computer";
-  status: TaskStatus;
-  steps: Step[];
-  result?: string;
-  /** When it ended. */
-  endedAt?: number;
-  /** The question this job waits for. */
-  question?: string;
-  /** Ended and put away: no longer on Home, still in Earlier. */
-  away?: boolean;
-}
+export type { Step, Task, TaskStatus } from "./task";
 
 /** Something that changed on the computer, as its own list has it. */
 export interface Change {
@@ -168,9 +145,7 @@ const SAYS_SESSION = 6;
 /** With those, a job with no word for this long after reconnecting is lost. */
 const QUIET_MS = 60_000;
 
-export const going = (t: Task) => t.status === "working" || t.status === "waiting";
-
-function initial(deps: Deps): AppState {
+function initial(): AppState {
   return {
     boot: { name: "loading" },
     conn: "connecting",
@@ -217,7 +192,7 @@ export class App {
   private unsureTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(readonly deps: Deps) {
-    this.state = initial(deps);
+    this.state = initial();
   }
 
   // ------------------------------------------------------------- the store

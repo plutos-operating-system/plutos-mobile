@@ -115,7 +115,7 @@ export function Row({ label, text, note, onPress, dot, line }: { label: string; 
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [s.row, line && { borderTopWidth: 1, borderTopColor: k.line }, pressing(false, pressed)]}
+      style={({ pressed }) => [s.row, line && [s.lined, { borderTopColor: k.line }], pressing(false, pressed)]}
     >
       {dot && <Dot color={dot} />}
       <T v="name" style={s.rowText} numberOfLines={2}>
@@ -228,6 +228,7 @@ const s = StyleSheet.create({
   round: { alignItems: "center", justifyContent: "center" },
   dot: { width: 8, height: 8, borderRadius: 4 },
   hair: { height: 1 },
+  lined: { borderTopWidth: 1 },
   feet: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 20, paddingVertical: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 50, paddingVertical: 8 },
   rowText: { flex: 1 },

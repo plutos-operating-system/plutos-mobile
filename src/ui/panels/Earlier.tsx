@@ -19,7 +19,7 @@ export function Earlier({ days, row }: { days: { day: string; rows: Row[] }[]; r
             {day}
           </T>
           {rows.map((r, n) => (
-            <View key={r.key} style={[s.row, n > 0 && { borderTopWidth: 1, borderTopColor: k.line }]}>
+            <View key={r.key} style={[s.row, n > 0 && [s.lined, { borderTopColor: k.line }]]}>
               <View style={s.text}>
                 <T v="strong">{r.text}</T>
                 <T v="small" tone="quiet" numberOfLines={3}>
@@ -38,6 +38,7 @@ export function Earlier({ days, row }: { days: { day: string; rows: Row[] }[]; r
 }
 
 const s = StyleSheet.create({
+  lined: { borderTopWidth: 1 },
   none: { paddingBottom: 12 },
   later: { marginTop: 20 },
   row: { flexDirection: "row", gap: 14, paddingVertical: 12 },

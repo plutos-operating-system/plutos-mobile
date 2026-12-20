@@ -117,7 +117,7 @@ describe("Earlier", () => {
   });
   test("a change that belongs to one of this phone's jobs isn't listed twice", () => {
     const done = ended({ at: T0 - 10 * MIN, endedAt: T0 - 5 * MIN });
-    const change = (by: string | null, at: number) => ({ at, text: "Move 6 files", by });
+    const change = (by: string | null, when: number) => ({ at: when, text: "Move 6 files", by });
     expect(texts({ tasks: [done], earlier: [change(as, T0 - 4.5 * MIN)] })).toEqual([["Today", "Put my bills in one folder"]]);
     expect(texts({ tasks: [done], earlier: [change(as, T0 - 20 * MIN)] })).toEqual([["Today", "Put my bills in one folder", "Move 6 files"]]);
     expect(texts({ tasks: [done], earlier: [change(null, T0 - 6 * MIN)] })[0]).toHaveLength(3);

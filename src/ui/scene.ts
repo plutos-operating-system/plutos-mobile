@@ -1,6 +1,7 @@
 // What Home shows, worked out from the app's state alone: one scene at a time,
 // the words in the sky, and the sentence under a job that ended.
-import { going, type AppState, type Question, type Task } from "../state/app";
+import type { AppState, Question, Task } from "../state/app";
+import { going } from "../state/task";
 import { clock, dayOf } from "./when";
 
 /** What the person opened or picked themselves. */

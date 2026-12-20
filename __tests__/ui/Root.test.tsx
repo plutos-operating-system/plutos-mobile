@@ -29,7 +29,7 @@ test.each([
   ["welcome-bad-code", "Scan again"],
   ["pair-failed", "Scan the new code"],
 ])("%s: %s opens the scanner; Cancel and the back button return", async (name, scan) => {
-  let back: (() => boolean | null | undefined) | undefined;
+  let back: Parameters<typeof BackHandler.addEventListener>[1] | undefined;
   const spy = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_e, h) => {
     back = h;
     return { remove: () => (back = undefined) };
@@ -42,7 +42,7 @@ test.each([
   expect(screen.queryByText("Point at the code")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: scan }));
   await act(async () => {
-    expect(back?.()).toBe(true);
+    expect(back?.({} as never)).toBe(true);
   });
   expect(screen.queryByText("Point at the code")).toBeNull();
   spy.mockRestore();

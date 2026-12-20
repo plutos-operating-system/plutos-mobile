@@ -20,7 +20,7 @@ test("the two screens' numbers are compared before anything is paired", async ()
 });
 
 test("while connecting it says so and can be cancelled, also with the back button", async () => {
-  let back: (() => boolean | null | undefined) | undefined;
+  let back: Parameters<typeof BackHandler.addEventListener>[1] | undefined;
   const spy = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_e, h) => {
     back = h;
     return { remove() {} };
@@ -32,7 +32,7 @@ test("while connecting it says so and can be cancelled, also with the back butto
   await press("Cancel");
   expect(f.calls.cancelPairing).toHaveBeenCalledTimes(1);
   await act(async () => {
-    expect(back?.()).toBe(true);
+    expect(back?.({} as never)).toBe(true);
   });
   expect(f.calls.cancelPairing).toHaveBeenCalledTimes(2);
   spy.mockRestore();

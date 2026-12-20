@@ -2,7 +2,8 @@
 // and draws it: words in the sky, one panel, and "Ask Plutos" under it.
 import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { going, type App, type AppState, type Task } from "../state/app";
+import type { App, AppState, Task } from "../state/app";
+import { going } from "../state/task";
 import { Corner, Place, Sky } from "./Hill";
 import { IconClose, IconMore } from "./icons";
 import { Note, Pill, Row, Words } from "./parts";

@@ -273,7 +273,7 @@ export function Panel({ head, children, foot, most, follow = false, end = 20 }: 
           <ScrollView
             ref={body}
             style={[s.body, most !== undefined && { maxHeight: most * Math.max(1, fontScale) }]}
-            contentContainerStyle={[s.inner, { paddingTop: head ? 0 : 20, paddingBottom: foot ? 0 : end }]}
+            contentContainerStyle={[s.inner, !head && s.innerTop, !foot && { paddingBottom: end }]}
             keyboardShouldPersistTaps="handled"
             alwaysBounceVertical={false}
             overScrollMode="never"
@@ -320,5 +320,6 @@ const s = StyleSheet.create({
   head: { paddingHorizontal: 20, paddingTop: 20 },
   body: { flexGrow: 0, flexShrink: 1 },
   inner: { paddingHorizontal: 20 },
+  innerTop: { paddingTop: 20 },
   foot: { paddingHorizontal: 20 },
 });

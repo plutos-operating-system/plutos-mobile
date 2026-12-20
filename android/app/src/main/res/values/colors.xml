@@ -1,5 +1,6 @@
 <resources>
-    <!-- The brand's colours (brand/README.md), as src/ui/theme.ts has them. -->
-    <color name="plutos_rust">#8E3B22</color>
+    <!-- The brand's blue (brand/README.md in plutos-os): behind the p on the app's
+         icon, and on its notifications. -->
+    <color name="plutos_blue">#1F4FC4</color>
     <color name="plutos_boot">#16141A</color>
 </resources>

@@ -217,16 +217,23 @@ test("if the camera view itself fails, the paste field takes over", async () => 
   }
 });
 
-test("with no camera the paste field is there in a release build", async () => {
+// The phone needs a moment to list its cameras, and looks like one without any until then.
+test("it says there is no camera only once none has turned up; then the paste field is there, in a release build too", async () => {
+  jest.useFakeTimers();
   mockCam.device = undefined;
   const restore = inRelease();
   try {
     const f = fake();
     await render(<Scanner app={f.app} onClose={() => {}} />);
+    expect(screen.getByText("Point at the code")).toBeOnTheScreen();
+    expect(screen.queryByText("No camera found on this phone.")).toBeNull();
+    expect(screen.queryByLabelText("Paste a link")).toBeNull();
+    await act(async () => jest.advanceTimersByTime(5000));
     expect(screen.getByText("No camera found on this phone.")).toBeOnTheScreen();
     expect(screen.getByLabelText("Paste a link")).toBeOnTheScreen();
   } finally {
     restore();
+    jest.useRealTimers();
   }
 });
 

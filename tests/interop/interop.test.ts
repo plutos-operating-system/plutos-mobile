@@ -25,6 +25,11 @@ beforeAll(async () => {
 afterAll(async () => {
   await rig?.stop();
 });
+/** What a test opened. One that fails leaves it open, and then this program would never end. */
+const opened: { dispose(): void }[] = [];
+afterEach(() => {
+  for (const o of opened.splice(0)) o.dispose();
+});
 
 async function pairPhone(name: string) {
   const qr = parseQr(`https://phone.invalid/#${await rig.qrFragment()}`, { allowLocalWs: true });
@@ -73,6 +78,7 @@ async function open(p: Awaited<ReturnType<typeof pairPhone>>) {
     approvalKey: p.approval,
     clientTimings: { backoff: [200] },
   });
+  opened.push(app);
   await app.init();
   return app;
 }
@@ -85,6 +91,7 @@ function connect(p: Awaited<ReturnType<typeof pairPhone>>, over: Partial<Constru
     { relay: p.qr.relay, room: p.paired.room, computerKey: p.qr.computerKey, key: p.key, WS: NodeWS, ...over },
     { onState: (s) => states.push(s), onHello: (h) => (hello = h), onEvent: (e) => events.push(e) },
   );
+  opened.push({ dispose: () => client.stop() });
   client.start();
   return { client, states, events, hello: () => hello };
 }
@@ -293,8 +300,11 @@ describe("the phone app against the real link and relay", () => {
     const app = await open(phone);
     await waitFor("the connection to go live", () => app.get().conn === "live");
     await rig.stopLink();
-    await waitFor("the app to notice", () => app.get().conn !== "live");
-    await rig.startLink();
+    try {
+      await waitFor("the app to notice", () => app.get().conn !== "live");
+    } finally {
+      await rig.startLink();
+    }
     await waitFor("the connection to be back", () => app.get().conn === "live", 30_000);
     app.dispose();
     expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);

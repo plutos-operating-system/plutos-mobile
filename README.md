@@ -25,6 +25,9 @@ other end is the link service, `pikko-linkd`, which lives in plutos-os
  phone app  <== encrypted ==>  plutos-relay  <== encrypted ==>  pikko-linkd  --> the assistant
 ```
 
+The computer has to be on and unlocked. While it is locked, Plutos takes no jobs, answers
+or Stop from a phone, and sends it no questions or pictures.
+
 The design of the link, its protocol and its keys is in plutos-os:
 [phone control](https://github.com/plutos-operating-system/plutos-os/blob/main/docs/design/2026-12-13-phone-control.md),
 [link protocol](https://github.com/plutos-operating-system/plutos-os/blob/main/docs/design/2026-12-13-phone-control-link-protocol.md),

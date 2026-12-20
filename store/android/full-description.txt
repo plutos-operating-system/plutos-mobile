@@ -18,7 +18,7 @@ PRIVATE BY DESIGN
 Everything between your phone and your computer is encrypted from end to end. The relay that passes it along can't read it. The app has no ads and no tracking.
 
 GOOD TO KNOW
-- Your computer must be on and connected to the internet.
+- Your computer must be on, unlocked and connected to the internet.
 - The app doesn't send notifications yet. Open it to see new questions.
 - The app is in English.
 

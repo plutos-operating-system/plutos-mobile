@@ -1278,13 +1278,13 @@ describe("a locked computer", () => {
   const LOCKED = "Your computer is locked. Unlock it first, then answer.";
   /** A computer that can be locked. While it is, it says how it is and refuses everything else. */
   async function desk() {
-    const pc = { locked: false };
+    const pc = { locked: false, next: bills.id };
     const how = () => ({ protocol: 5, locked: pc.locked });
     const p = paired(
       computer((req) => {
         if (req.type === "subscribe") return { ok: true, res: { type: "status", data: how() } };
         if (pc.locked) return refused("I can do that after you unlock.");
-        if (req.type === "ask") return { ok: true, res: { type: "needs_approval", data: bills } };
+        if (req.type === "ask") return { ok: true, res: { type: "needs_approval", data: { ...bills, id: pc.next } } };
         if (req.type === "approve") return done("Moved 6 files to Bills.");
         return nothing();
       }),
@@ -1407,9 +1407,10 @@ describe("a locked computer", () => {
     expect(p.app.get().questions).toEqual([]);
     expect(p.app.get().tasks).toMatchObject([{ status: "lost" }]);
     // That is settled then: a question that goes while this phone listens is being worked on.
+    p.pc.next = "q10";
     await p.app.sendTask("Put my bills in one folder", "ask");
     p.pc.locked = true;
-    await p.app.answer("q9", true);
+    await p.app.answer("q10", true);
     p.pc.locked = false;
     await after(18_200);
     expect(p.app.get().questions).toEqual([]);

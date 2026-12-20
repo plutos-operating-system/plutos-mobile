@@ -2,8 +2,8 @@
 
 Control your computer from your phone. This is the phone app for
 [Plutos OS](https://github.com/plutos-operating-system/plutos-os): pair it with your
-computer once, then send the assistant a job, watch its steps, answer the questions it
-asks before anything risky, and see the computer's screen.
+computer once, then send the assistant a job, answer the questions it asks before
+anything risky, see the computer's screen, and stop the job when you want to.
 
 [![CI](https://github.com/plutos-operating-system/plutos-mobile/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/plutos-operating-system/plutos-mobile/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/github/license/plutos-operating-system/plutos-mobile?color=0E1116)](LICENSE)

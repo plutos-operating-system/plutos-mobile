@@ -144,6 +144,35 @@ describe("the demo computer", () => {
     expect(b.ok && b.res.type === "done" && b.res.data.message).toBe("This is a pretend computer, so it can't look that up. Pair your own to ask it anything.");
   });
 
+  it("answers a question that came as a job on the screen, and asks for nothing", async () => {
+    const { events, demo } = make();
+    await demo.request({ type: "do", goal: "When is my electricity bill due?" });
+    jest.advanceTimersByTime(3 * 1200);
+    expect(events).toEqual([
+      { type: "progress", data: { phase: "running", step: 1, text: "Looking in Downloads" } },
+      { type: "progress", data: { phase: "running", step: 2, text: "Reading Electricity.pdf" } },
+      { type: "progress", data: { phase: "done", step: 0, text: "On 28 December. I read it in Electricity.pdf, in your Downloads folder." } },
+    ]);
+    const s = await demo.request({ type: "status" });
+    expect(s.ok && s.res.type === "status" && s.res.data.screen_session).toBe(false);
+  });
+
+  it("says that it is pretend when it can't know the answer", async () => {
+    const { events, demo } = make();
+    await demo.request({ type: "do", goal: "What will the weather be?" });
+    jest.advanceTimersByTime(1200);
+    expect(events.map((e) => e.type === "progress" && [e.data.phase, e.data.text])).toEqual([
+      ["done", "This is a pretend computer, so it can't look that up. Pair your own to ask it anything."],
+    ]);
+  });
+
+  it.each(["Can you tidy my Downloads folder?", "Could you please put my bills in one folder?"])("takes a polite request as a request: %s", async (goal) => {
+    const { events, demo } = make();
+    await demo.request({ type: "do", goal });
+    jest.advanceTimersByTime(3 * 1200);
+    expect(events.at(-1)?.type).toBe("question");
+  });
+
   it("asks first when a plain request would change something", async () => {
     const { events, demo } = make();
     const asked = demo.request({ type: "ask", text: "Put my bills in one folder" });

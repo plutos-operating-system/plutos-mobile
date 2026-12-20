@@ -98,8 +98,9 @@ export function Screen({ state, job, now, onClose, onTake, onStop }: Props) {
       accessibilityLabel="The computer's screen"
       style={[s.cover, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [60, 0] }) }] }]}
     >
+      {/* Two keys, as in Place: neither takes over the other's Views. */}
       {side ? (
-        <View style={[s.across, { paddingLeft: Math.max(16, inset.left), paddingRight: Math.max(16, inset.right), paddingTop: Math.max(12, inset.top), paddingBottom: Math.max(12, inset.bottom) }]}>
+        <View key="across" testID="page" style={[s.across, { paddingLeft: Math.max(16, inset.left), paddingRight: Math.max(16, inset.right), paddingTop: Math.max(12, inset.top), paddingBottom: Math.max(12, inset.bottom) }]}>
           <View style={s.stage}>{picture}</View>
           <View style={s.beside}>
             <View style={s.right}>{close}</View>
@@ -108,7 +109,7 @@ export function Screen({ state, job, now, onClose, onTake, onStop }: Props) {
           </View>
         </View>
       ) : (
-        <View style={[s.down, { paddingTop: inset.top + 17, paddingBottom: Math.max(16, inset.bottom + 6) }]}>
+        <View key="down" testID="page" style={[s.down, { paddingTop: inset.top + 17, paddingBottom: Math.max(16, inset.bottom + 6) }]}>
           <View style={s.top}>
             <Dot color={state.conn === "live" && !state.demo ? SKY_DOT.on : SKY_DOT.off} />
             <T v="name" style={[s.white, s.name]} numberOfLines={1}>

@@ -147,8 +147,11 @@ export function Place({ id, sky, children, under, dim = false, more = false, onH
     // keyboard: the page does it itself, as on an iPhone.
     <KeyboardAvoidingView style={s.fill} behavior="padding">
       {onHill && <Pressable testID="hill" style={StyleSheet.absoluteFill} onPress={onHill} accessible={false} importantForAccessibility="no-hide-descendants" />}
+      {/* Two keys, so that neither takes over the other's Views: the layout engine would keep their old sizes. */}
       {side ? (
         <View
+          key="across"
+          testID="page"
           pointerEvents="box-none"
           style={[s.across, { paddingLeft: Math.max(40, inset.left + 12), paddingRight: inset.right + 12, paddingTop: Math.max(16, inset.top + 4), paddingBottom: below }]}
         >
@@ -161,7 +164,7 @@ export function Place({ id, sky, children, under, dim = false, more = false, onH
           </View>
         </View>
       ) : (
-        <View pointerEvents="box-none" style={[s.column, { paddingTop: inset.top + 17, paddingBottom: below }]}>
+        <View key="column" testID="page" pointerEvents="box-none" style={[s.column, { paddingTop: inset.top + 17, paddingBottom: below }]}>
           <View pointerEvents="box-none" style={s.sky} onLayout={(e) => setWords(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
             {sky}
           </View>
@@ -194,12 +197,15 @@ interface SkyProps {
   /** In the place of the name: the word "plutos" on the first screen. */
   mark?: React.ReactNode;
   corner?: React.ReactNode;
+  /** Words that lead out of here: in the corner, or under the others on its side, where the row is short. */
+  way?: React.ReactNode;
   title: string;
   sub?: string;
 }
 
-export function Sky({ name, on = false, waiting = false, mark, corner, title, sub }: SkyProps) {
+export function Sky({ name, on = false, waiting = false, mark, corner, way, title, sub }: SkyProps) {
   const { width, height } = useWindowDimensions();
+  const side = sideways(width, height);
   const said = sub ? `${title}. ${sub}` : title;
   useEffect(() => {
     // Android reads the live region below by itself.
@@ -216,11 +222,14 @@ export function Sky({ name, on = false, waiting = false, mark, corner, title, su
             </T>
           </>
         )}
-        <View style={s.corner}>{corner}</View>
+        <View style={s.corner}>
+          {corner}
+          {!side && way}
+        </View>
       </View>
       <Fade key={title}>
         <View accessibilityLiveRegion="polite">
-          <T v={sideways(width, height) ? "skySide" : "sky"} style={[s.white, s.title]} accessibilityRole="header" textBreakStrategy="balanced" lineBreakStrategyIOS="push-out">
+          <T v={side ? "skySide" : "sky"} style={[s.white, s.title]} accessibilityRole="header" textBreakStrategy="balanced" lineBreakStrategyIOS="push-out">
             {title}
           </T>
           {sub && (
@@ -230,6 +239,7 @@ export function Sky({ name, on = false, waiting = false, mark, corner, title, su
           )}
         </View>
       </Fade>
+      {side && way && <View style={s.way}>{way}</View>}
     </>
   );
 }
@@ -329,6 +339,7 @@ const s = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 9, minHeight: TOUCH, marginVertical: -11, marginRight: -11 },
   name: { flexShrink: 1 },
   corner: { marginLeft: "auto" },
+  way: { alignItems: "flex-start", marginTop: 6, marginLeft: -11 },
   icon: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
   // Its lines are closer than the font's own: without the extra room, Android cuts the tail of a last "g".
   title: { marginTop: 18, paddingBottom: 6, marginBottom: -6 },

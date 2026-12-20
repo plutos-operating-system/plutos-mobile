@@ -55,13 +55,13 @@ export function Home({ app, state }: { app: App; state: AppState }) {
     <Corner label="Close" onPress={closes}>
       <IconClose color="#FFFFFF" />
     </Corner>
-  ) : state.demo ? (
-    <Words label="Leave the demo" white onPress={() => app.leaveDemo()} style={s.leave} />
-  ) : (
+  ) : state.demo ? null : (
     <Corner label="This phone" onPress={() => open("phone")}>
       <IconMore color="#FFFFFF" />
     </Corner>
   );
+
+  const way = !closes && state.demo && <Words label="Leave the demo" white onPress={() => app.leaveDemo()} style={s.leave} />;
 
   const asks = state.questions.length > 0 && <Row label={questions(state)} text={questions(state)} dot={k.coral} onPress={answerFirst} />;
   const others = (jobs: Task[]) =>
@@ -147,7 +147,7 @@ export function Home({ app, state }: { app: App; state: AppState }) {
           dim={scene.name === "off"}
           more={scene.name === "question" && !!scene.other}
           onHill={closes ?? undefined}
-          sky={<Sky name={state.computerName || "Your computer"} on={live && !state.demo} waiting={!live && state.conn !== "unreachable"} corner={corner} {...said} />}
+          sky={<Sky name={state.computerName || "Your computer"} on={live && !state.demo} waiting={!live && state.conn !== "unreachable"} corner={corner} way={way} {...said} />}
           under={under}
         >
           {panel}

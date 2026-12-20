@@ -92,6 +92,18 @@ test("asks for the camera when it has not been asked yet", async () => {
   expect(mockCam.permission.requestPermission).toHaveBeenCalledTimes(1);
 });
 
+test("while the phone is asking for the camera, nothing says it was refused", async () => {
+  let answer: (yes: boolean) => void = () => {};
+  mockCam.permission = { hasPermission: false, canRequestPermission: true, requestPermission: jest.fn(() => new Promise<boolean>((done) => (answer = done))) };
+  const f = fake();
+  await render(<Scanner app={f.app} onClose={() => {}} />);
+  expect(screen.getByText("Point at the code")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+  await act(async () => answer(false));
+  expect(screen.getByText("Scan the code")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Open Settings" })).toBeOnTheScreen();
+});
+
 test("a scanned link is used once, even if two codes arrive", async () => {
   const f = fake();
   const onClose = jest.fn();

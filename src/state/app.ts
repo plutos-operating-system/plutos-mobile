@@ -654,7 +654,9 @@ export class App {
   }
 
   private addQuestion(q: PendingQuestion, secs?: number) {
+    // It's open, whatever was thought before.
     this.unsure.delete(q.id);
+    this.closed.delete(q.id);
     const deadline = this.deps.now() + (secs !== undefined ? secs * 1000 : QUESTION_LIFE_MS);
     const details = q.details ?? [];
     const mine: Question = {
@@ -695,8 +697,11 @@ export class App {
     this.unsure.delete(id);
     if (q?.busy) {
       // This phone is answering it: answer() has the last word, with the computer's own words if they come.
-      // Meanwhile, what the computer said counts more than what nobody says.
-      if (this.endOf(id, how) || !this.endOf(id, this.closed.get(id) ?? "")) this.closed.set(id, how);
+      // Meanwhile what the computer said counts most, and a guess never takes the place of "unknown". The link's clock
+      // ("expired") runs whatever goes on, so it says nothing about a question that was gone before.
+      const had = this.closed.get(id);
+      const said = how !== "expired" && this.endOf(id, how);
+      if (had === undefined || said || (had === "taken" && how === "unknown")) this.closed.set(id, how);
       return;
     }
     if (q) this.set({ questions: this.state.questions.filter((x) => x.id !== id) });

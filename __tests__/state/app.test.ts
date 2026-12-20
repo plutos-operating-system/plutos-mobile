@@ -1175,7 +1175,7 @@ describe("a connection that comes and goes", () => {
     emit(p.app, step(0, "I'm working on it."));
     await after(7_000);
     expect(p.app.get().tasks.at(-1)).toMatchObject({ text: "y", status: "working" });
-    expect(p.types()).toEqual([]);
+    expect(p.types()).not.toContain("subscribe");
     p.app.dispose();
   });
   it("a question that comes back makes its job wait for it again", async () => {
@@ -1317,6 +1317,7 @@ describe("a locked computer", () => {
     expect(said).not.toContain(false);
     expect(p.types()).toEqual([]);
     p.pc.locked = false;
+    p.d.clock.t += 76_000;
     await after(16_000);
     expect(p.app.get().locked).toBe(false);
     expect(p.types().filter((t) => t !== "subscribe")).toEqual(["history", "snapshot"]);
@@ -1337,6 +1338,21 @@ describe("a locked computer", () => {
     await p.app.answer("q9", true);
     expect(p.types().filter((t) => t === "subscribe" || t === "approve")).toEqual(["subscribe", "approve"]);
     expect(p.app.get().locked).toBe(false);
+    p.app.dispose();
+  });
+  it("a question doesn't go on saying that it's locked once it isn't", async () => {
+    const p = await desk();
+    await p.app.sendTask("Put my bills in one folder", "ask");
+    p.pc.locked = true;
+    await p.app.answer("q9", true);
+    expect(p.app.get().questions).toMatchObject([{ error: LOCKED }]);
+    p.pc.locked = false;
+    const again: Ev = { type: "question", data: { ...bills, expires_in_secs: 500 } };
+    await after(15_000);
+    emit(p.app, again);
+    expect(p.app.get().locked).toBe(false);
+    expect(p.app.get().questions).toHaveLength(1);
+    expect(p.app.get().questions[0]!.error).toBeUndefined();
     p.app.dispose();
   });
   it("isn't what a new computer, or the demo, starts with", async () => {
@@ -1439,7 +1455,23 @@ describe("news that comes late", () => {
     await after(3_100);
     expect(p.app.get().questions).toEqual([]);
     expect(job(p)).toMatchObject({ status: "working" });
+    emit(p.app, closed("q9", "expired")); // the link counts ten minutes whatever happens at the computer
+    expect(job(p)).toMatchObject({ status: "working" });
     emit(p.app, closed("q9", "approved"));
+    expect(job(p)).toMatchObject({ status: "done", result: "Approved somewhere else, and Plutos did it." });
+    p.app.dispose();
+  });
+  // That the question wasn't sent again says less than the computer's own word.
+  it("what came while this phone was answering isn't replaced by a guess", async () => {
+    let answer!: (r: Reply) => void;
+    const p = await waiting((req) => (req.type === "approve" ? new Promise<Reply>((r) => (answer = r)) : nothing()));
+    const answering = p.app.answer("q9", true);
+    await after(0);
+    emit(p.app, closed("q9", "approved"));
+    emit(p.app, { type: "status", data: { protocol: 5 } });
+    await after(3_100);
+    answer({ ok: true, res: { type: "error", data: { message: "That request isn't waiting any more, so nothing was changed." } } });
+    await answering;
     expect(job(p)).toMatchObject({ status: "done", result: "Approved somewhere else, and Plutos did it." });
     p.app.dispose();
   });

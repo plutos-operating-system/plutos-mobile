@@ -431,7 +431,7 @@ describe("how it ended", () => {
   test("a job this phone has no news of says so, and shows the screen", async () => {
     await home(states.lost!);
     expect(title()).toHaveTextContent("This phone lost track of it");
-    expect(screen.getByText(/it has no news of this job/)).toBeOnTheScreen();
+    expect(screen.getByText("There's no news of how it went. Look at your computer to be sure.")).toBeOnTheScreen();
     expect(button(/^See the screen/)).toBeOnTheScreen();
     noButton("Report this answer");
   });

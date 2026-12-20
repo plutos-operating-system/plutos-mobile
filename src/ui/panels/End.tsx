@@ -36,7 +36,7 @@ export function End({ job, shot, now, can, onSee, onAgain, rows }: Props) {
         <>
           {see && (
             <>
-              <Hair style={s.above} />
+              <Hair style={s.see} />
               <SeeRow shot={shot} now={now} onPress={onSee} />
               <View style={s.under} />
             </>
@@ -66,6 +66,7 @@ export function End({ job, shot, now, can, onSee, onAgain, rows }: Props) {
 
 const s = StyleSheet.create({
   text: { marginTop: 8 },
-  above: { marginTop: 16, marginBottom: 0 },
+  above: { marginTop: 16 },
+  see: { marginTop: 16, marginBottom: 14 },
   under: { height: 14 },
 });

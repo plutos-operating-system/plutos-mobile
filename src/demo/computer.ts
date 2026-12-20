@@ -58,9 +58,23 @@ function scriptFor(task: string): Script {
   return SCRIPTS.find((s) => s.words.test(task)) ?? TIDY;
 }
 
-const DUE = "On 28 December. I read it in Electricity.pdf, in your Downloads folder.";
-const PRETEND = "This is a pretend computer, so it can't look that up. Pair your own to ask it anything.";
-const isQuestion = (text: string) => /\?\s*$|^(when|what|who|where|why|how|which|is|are|do|does|did|can)\b/i.test(text.trim());
+/** What the pretend computer says to a question, and where it looks when it uses the screen for it. */
+interface Reply {
+  steps: string[];
+  text: string;
+}
+
+const DUE: Reply = { steps: ["Looking in Downloads", "Reading Electricity.pdf"], text: "On 28 December. I read it in Electricity.pdf, in your Downloads folder." };
+const PRETEND: Reply = { steps: [], text: "This is a pretend computer, so it can't look that up. Pair your own to ask it anything." };
+
+/** The reply to a question; null for a request ("Can you tidy my Downloads?" is one, asked nicely). */
+function replyTo(task: string): Reply | null {
+  const said = task.trim();
+  const bare = said.replace(/^((can|could|will|would) you|please)( please)?\s+/i, "");
+  const asks = /^(when|what|who|where|why|how|which|is|are|do|does|did|can|tell me|find out)\b/i.test(bare) || (bare === said && said.endsWith("?"));
+  if (!asks) return null;
+  return /bill|electric/i.test(bare) ? DUE : PRETEND;
+}
 
 const QUESTION_SECS = 600;
 
@@ -78,7 +92,8 @@ export class DemoComputer implements Connection {
   private job: ReturnType<typeof setTimeout>[] = [];
   private timers: ReturnType<typeof setTimeout>[] = [];
   private open = new Map<string, Open>();
-  private running: Script | null = null;
+  /** What Stop says about the job on the screen; null when there is none. */
+  private running: string | null = null;
   private n = 0;
   private readonly stepMs: number;
 
@@ -113,11 +128,21 @@ export class DemoComputer implements Connection {
 
   private begin(task: string) {
     const script = scriptFor(task);
-    this.running = script;
-    script.steps.forEach((text, i) => {
+    const reply = replyTo(task);
+    const { steps } = reply ?? script;
+    this.running = reply ? "Stopped. Nothing was changed." : script.declined;
+    steps.forEach((text, i) => {
       this.job.push(setTimeout(() => this.ev.onEvent({ type: "progress", data: { phase: "running", step: i + 1, text } }), (i + 1) * this.stepMs));
     });
-    this.job.push(setTimeout(() => this.raise(script, "do"), script.steps.length * this.stepMs));
+    if (!reply) {
+      this.job.push(setTimeout(() => this.raise(script, "do"), steps.length * this.stepMs));
+      return;
+    }
+    const finish = () => {
+      this.endJob();
+      this.ev.onEvent({ type: "progress", data: { phase: "done", step: 0, text: reply.text } });
+    };
+    this.job.push(setTimeout(finish, (steps.length + 1) * this.stepMs));
   }
 
   private raise(script: Script, from: Open["from"]): PendingQuestion {
@@ -147,7 +172,8 @@ export class DemoComputer implements Connection {
 
   private async answer(text: string): Promise<Answer> {
     await new Promise<void>((r) => this.timers.push(setTimeout(r, this.stepMs)));
-    if (isQuestion(text)) return { ok: true, res: { type: "done", data: { message: /bill|electric/i.test(text) ? DUE : PRETEND, where: "device" } } };
+    const reply = replyTo(text);
+    if (reply) return { ok: true, res: { type: "done", data: { message: reply.text, where: "device" } } };
     return { ok: true, res: { type: "needs_approval", data: this.raise(scriptFor(text), "ask") } };
   }
 
@@ -170,16 +196,16 @@ export class DemoComputer implements Connection {
         return done(yes ? "Okay, I'll go ahead." : "Okay, I'll skip that.");
       }
       case "stop": {
-        const script = this.running;
-        if (!script) return done("Nothing is running.");
+        const stopped = this.running;
+        if (!stopped) return done("Nothing is running.");
         const waiting = [...this.open.values()].find((o) => o.from === "do");
         if (waiting) {
           this.settle(waiting.q.id, "declined");
         } else {
           this.endJob();
-          this.ev.onEvent({ type: "progress", data: { phase: "stopped", step: 0, text: script.declined } });
+          this.ev.onEvent({ type: "progress", data: { phase: "stopped", step: 0, text: stopped } });
         }
-        return done(script.declined);
+        return done(stopped);
       }
       case "pending":
         return { ok: true, res: { type: "pending", data: [...this.open.values()].map((o) => o.q) } };

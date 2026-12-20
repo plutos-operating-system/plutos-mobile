@@ -209,7 +209,7 @@ export function Sky({ name, on = false, waiting = false, mark, corner, title, su
       </View>
       <Fade key={title}>
         <View accessibilityLiveRegion="polite">
-          <T v={sideways(width, height) ? "skySide" : "sky"} style={[s.white, s.title]} accessibilityRole="header">
+          <T v={sideways(width, height) ? "skySide" : "sky"} style={[s.white, s.title]} accessibilityRole="header" textBreakStrategy="balanced" lineBreakStrategyIOS="push-out">
             {title}
           </T>
           {sub && (
@@ -313,7 +313,8 @@ const s = StyleSheet.create({
   name: { flexShrink: 1 },
   corner: { marginLeft: "auto" },
   icon: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
-  title: { marginTop: 18 },
+  // Its lines are closer than the font's own: without the extra room, Android cuts the tail of a last "g".
+  title: { marginTop: 18, paddingBottom: 6, marginBottom: -6 },
   sub: { marginTop: 8 },
   panel: { flexShrink: 1, borderRadius: 24, boxShadow: SHADOW },
   clip: { flexShrink: 1, borderRadius: 24, overflow: "hidden" },

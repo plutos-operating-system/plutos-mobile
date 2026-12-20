@@ -28,10 +28,11 @@ export function Ask({ draft, onDraft, onSend, live, taken, row }: Props) {
   const k = useLook();
   const ready = live && !!draft.text.trim();
   const send = () => ready && onSend();
+  const ideas = !draft.text;
   return (
     <Panel
       foot={
-        <View style={s.foot}>
+        <View style={[s.foot, !row && !ideas && s.alone]}>
           <TextInput
             style={[type.answer, s.field, { color: k.ink }]}
             value={draft.text}
@@ -70,13 +71,17 @@ export function Ask({ draft, onDraft, onSend, live, taken, row }: Props) {
         </View>
       }
     >
-      {row}
-      {!draft.text &&
-        IDEAS.map((i) => (
-          <Pressable key={i} accessibilityRole="button" accessibilityLabel={i} onPress={() => onDraft({ ...draft, text: i })} style={({ pressed }) => [s.idea, { borderBottomColor: k.line }, pressed && s.pressed]}>
-            <T>{i}</T>
-          </Pressable>
-        ))}
+      {(row || ideas) && (
+        <>
+          {row}
+          {ideas &&
+            IDEAS.map((i) => (
+              <Pressable key={i} accessibilityRole="button" accessibilityLabel={i} onPress={() => onDraft({ ...draft, text: i })} style={({ pressed }) => [s.idea, { borderBottomColor: k.line }, pressed && s.pressed]}>
+                <T>{i}</T>
+              </Pressable>
+            ))}
+        </>
+      )}
     </Panel>
   );
 }
@@ -86,6 +91,7 @@ const s = StyleSheet.create({
   off: { opacity: 0.4 },
   idea: { minHeight: 50, justifyContent: "center", paddingVertical: 8, borderBottomWidth: 1 },
   foot: { paddingTop: 16, paddingBottom: 12, gap: 10 },
+  alone: { paddingTop: 22 },
   // A TextInput sets its own line height; a fixed one cuts letters off on Android.
   field: { minHeight: 30, maxHeight: 132, padding: 0, lineHeight: undefined, textAlignVertical: "top" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, marginRight: -8 },

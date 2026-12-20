@@ -1,0 +1,15 @@
+{
+  "name": "plutos-qr-scanner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reads QR codes on the phone with ZXing, for the camera on Android. Sends nothing anywhere.",
+  "license": "Apache-2.0",
+  "main": "src/index.ts",
+  "react-native": "src/index.ts",
+  "types": "src/index.ts",
+  "peerDependencies": {
+    "react-native": "*",
+    "react-native-nitro-modules": "*",
+    "react-native-vision-camera": "*"
+  }
+}

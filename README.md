@@ -42,6 +42,7 @@ A plain React Native app (no Expo), with `ios/` and `android/` committed. App na
 | [`__tests__/`](__tests__/) | Unit and screen tests (Jest) |
 | [`tests/interop/`](tests/interop/) | The app's link code against the real `pikko-linkd` and the real relay |
 | [`e2e/`](e2e/) | Android emulator flows (Maestro): demo mode, and pairing with the real link |
+| [`modules/qr-scanner/`](modules/qr-scanner/) | Android's QR reader: a camera output that reads codes on the phone with ZXing and sends nothing anywhere |
 | [`android/`](android/), [`ios/`](ios/) | The native projects |
 | [`docs/`](docs/) | The app's design and implementation plan |
 
@@ -92,6 +93,18 @@ flows. The interop and emulator jobs build the link from plutos-os at a pinned c
 changes. Every night the interop tests also run against plutos-os `main`, so a change on
 the computer side that breaks the phone is caught within a day. When a plutos-os release
 changes the link, move `PLUTOS_OS_REF` to it in a pull request here.
+
+## Release builds
+
+The version people see is `version` in `package.json`; keep `MARKETING_VERSION` in the Xcode project the same (a test checks). The build number must grow with every upload and is given when building.
+
+- **Android:** `./gradlew bundleRelease -PplutosBuild=42` (from `android/`). The upload key comes from four environment variables: `PLUTOS_UPLOAD_KEY_FILE`, `PLUTOS_UPLOAD_STORE_PASSWORD`, `PLUTOS_UPLOAD_KEY_ALIAS` and `PLUTOS_UPLOAD_KEY_PASSWORD`. Without them the build is unsigned. To try a release build on an emulator, use `./gradlew assembleRelease -PplutosTestSigning`, which signs it with the debug key.
+- **iPhone:** pass `CURRENT_PROJECT_VERSION=42` to `xcodebuild`. Signing is not set up yet.
+- **Notifications:** Android gets its push address from Firebase Cloud Messaging, used only to deliver notifications. The settings for Plutos's Firebase project, `google-services.json`, go in `android/app/` and are never committed (git ignores them). Without that file a build has no Firebase project: the app works, but gets no notifications. A build with the upload key stops instead. Firebase doesn't start until the person turns notifications on. The iPhone uses Apple's push service directly, with no Firebase: the module is `ios/Plutos/PushToken.swift` and the capabilities are in `ios/Plutos/Plutos.entitlements`. The keys for sending pushes are never in the app.
+- **Permissions:** `scripts/android-permissions.py` lists what the Android package asks for and fails if a library adds or drops one. CI runs it on the release build's manifest; run it on the final package at each upload too (`python3 scripts/android-permissions.py app-release.apk`).
+- **Icons and launch pictures:** `scripts/icons.sh` makes them from the brand drawing (needs `rsvg-convert`, and `PLUTOS_OS_DIR` for the brand lockup).
+
+The store drafts are in `store/`. What is left before publishing is in `docs/2026-12-17-phone-store-release-plan.md`.
 
 ## Contributing
 

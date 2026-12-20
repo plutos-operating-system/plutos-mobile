@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small icon on a notification: the brand's mark (scripts/icons.sh) in one
+     colour, as Android draws it in the status bar. The heart is cut out of the bowl. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="112"
+    android:viewportHeight="112">
+    <group android:translateX="4.25" android:translateY="6.75">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M16,25 A12,12 0 0,1 40,25 L40,85 A12,12 0 0,1 16,85 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M28,45 A32,32 0 1,0 92,45 A32,32 0 1,0 28,45 Z M61.56,56.09 C44.47,47.18 42.60,33.87 51.47,32.63 C55.91,32.00 58.60,35.02 58.91,37.24 C58.60,35.02 60.35,31.38 64.78,30.76 C73.66,29.51 75.53,42.82 61.56,56.09 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M84.5,9 A7.5,7.5 0 1,0 99.5,9 A7.5,7.5 0 1,0 84.5,9 Z" />
+    </group>
+</vector>

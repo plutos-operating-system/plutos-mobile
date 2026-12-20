@@ -1,8 +1,9 @@
 // Scans the QR code the computer shows. The first code ends the scan: it goes
 // to the app once, then the scanner closes. iOS scans with the camera's own
-// object output; Android has none, so it uses the barcode scanner output
-// (ML Kit). If neither can run here, the screen says so and the paste field
-// takes over: the screen itself never fails.
+// object output; Android has none, so it uses the app's own QR reader
+// (modules/qr-scanner, ZXing), which reads codes on the phone and sends
+// nothing anywhere. If neither can run here, the screen says so and the paste
+// field takes over: the screen itself never fails.
 import React, { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, Platform, StyleSheet, TextInput, View } from "react-native";
 import { Camera, isScannedCode, useCameraDevice, useCameraPermission, VisionCamera, type CameraOutput, type ScannedObject } from "react-native-vision-camera";
@@ -11,28 +12,18 @@ import type { App } from "../state/app";
 import { Button, T } from "./parts";
 import { color, radius, space } from "./theme";
 
-type ScannerPackage = typeof import("react-native-vision-camera-barcode-scanner");
+type QrPackage = typeof import("plutos-qr-scanner");
 
 // The output that reports QR codes on this platform, or null when it can't be
-// made here. The barcode scanner package is loaded only on Android: it is not
-// linked into the iOS app.
+// made here. The QR reader is loaded only on Android: it is not linked into
+// the iOS app.
 export function makeScanOutput(onCode: (text: string) => void): CameraOutput | null {
   try {
     if (Platform.OS === "android") {
-      const { createBarcodeScannerOutput } = require("react-native-vision-camera-barcode-scanner") as ScannerPackage;
-      return createBarcodeScannerOutput({
-        barcodeFormats: ["qr-code"],
-        outputResolution: "preview",
-        onBarcodeScanned(codes) {
-          for (const c of codes) {
-            if (c.rawValue) {
-              onCode(c.rawValue);
-              return;
-            }
-          }
-        },
-        // A frame that fails to scan is skipped; the next one is tried.
-        onError() {},
+      const { createQrOutput } = require("plutos-qr-scanner") as QrPackage;
+      // A frame it can't read is skipped there; the next one is tried.
+      return createQrOutput((text) => {
+        if (text) onCode(text);
       });
     }
     const output = VisionCamera.createObjectOutput({ enabledObjectTypes: ["qr"] });

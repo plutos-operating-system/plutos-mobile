@@ -10,7 +10,7 @@ import { clock } from "../when";
 export function Earlier({ days, row }: { days: { day: string; rows: Row[] }[]; row?: React.ReactNode }) {
   const k = useLook();
   return (
-    <Panel end={8}>
+    <Panel gap={8}>
       {row}
       {days.length === 0 && <T style={s.none}>Nothing yet. What you ask for and what changes on your computer shows up here.</T>}
       {days.map(({ day, rows }, i) => (

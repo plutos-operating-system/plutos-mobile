@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { AppState } from "../../state/app";
 import { Panel } from "../Hill";
-import { Button, Hair, Quiet, T, Words } from "../parts";
+import { Button, Quiet, T, Words } from "../parts";
 import { canAsk } from "../scene";
 import { useLook } from "../theme";
 import { dayOf } from "../when";
@@ -30,15 +30,12 @@ export function Phone({ state, now, onForget, row }: { state: AppState; now: num
   ];
   return (
     <Panel
+      line
       foot={
         sure ? (
-          <>
-            <Hair />
-            <Sure onForget={onForget} onKeep={() => setSure(false)} />
-          </>
+          <Sure onForget={onForget} onKeep={() => setSure(false)} />
         ) : (
           <>
-            <Hair />
             <Words label="Forget this computer" tone="bad" onPress={() => setSure(true)} style={s.words} />
             <T v="small" tone="quiet" style={s.note}>
               This only removes it from this phone. To stop it from the other side, remove the phone in Settings on your computer.

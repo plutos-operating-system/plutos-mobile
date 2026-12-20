@@ -4,7 +4,7 @@ import React from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import type { App, AppState } from "../state/app";
 import { Panel, Place, Sky } from "./Hill";
-import { Button, Dot, Hair, Quiet, T } from "./parts";
+import { Button, Dot, Quiet, T } from "./parts";
 import { font, type, useLook } from "./theme";
 import { useBack } from "./useApp";
 
@@ -67,9 +67,10 @@ export function Pairing({ app, state }: Props) {
   return (
     <Place id="code" sky={<Sky name={b.computer || "Your computer"} on title="Do the codes match?" />}>
       <Panel
+        line
+        gap={16}
         foot={
           <View style={s.different}>
-            <Hair />
             <Quiet label="They're different" onPress={() => app.codesDiffer()} />
           </View>
         }
@@ -135,6 +136,6 @@ const s = StyleSheet.create({
   code: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 26, paddingTop: 4 },
   digit: { fontVariant: ["tabular-nums"] },
   compare: { marginTop: 16 },
-  waiting: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 16, marginBottom: 16 },
+  waiting: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 16 },
   different: { paddingBottom: 4 },
 });

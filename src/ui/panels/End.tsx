@@ -29,30 +29,31 @@ export function End({ job, shot, now, can, onSee, onAgain, rows }: Props) {
   const again = can && job.mode !== "computer" && (job.status === "failed" || job.status === "lost");
   // After a job on the screen, the screen is the proof.
   const see = job.mode !== "ask" && job.status !== "failed";
+  const words = !!report || again;
   return (
     <Panel
       head={<Asked job={job} />}
+      line
+      gap={16}
       foot={
-        <>
-          {see && (
-            <>
-              <Hair style={s.see} />
-              <SeeRow shot={shot} now={now} onPress={onSee} />
-              <View style={s.under} />
-            </>
-          )}
-          {rows}
-          {(report || again) && (
-            <>
-              <Hair style={!see && !rows && s.above} />
+        see || rows || words ? (
+          <>
+            {see && (
+              <View style={s.see}>
+                <SeeRow shot={shot} now={now} onPress={onSee} />
+              </View>
+            )}
+            {see && rows && <Hair />}
+            {rows}
+            {(see || rows) && words && <Hair />}
+            {words && (
               <Feet>
                 {again && <Words label="Ask again" onPress={onAgain} />}
                 {report && <Words label="Report this answer" tone="quiet" onPress={() => reportAnswer(report)} />}
               </Feet>
-            </>
-          )}
-          {!report && !again && !see && <View style={s.under} />}
-        </>
+            )}
+          </>
+        ) : undefined
       }
     >
       {text ? (
@@ -66,7 +67,5 @@ export function End({ job, shot, now, can, onSee, onAgain, rows }: Props) {
 
 const s = StyleSheet.create({
   text: { marginTop: 8 },
-  above: { marginTop: 16 },
-  see: { marginTop: 16, marginBottom: 14 },
-  under: { height: 14 },
+  see: { paddingVertical: 14 },
 });

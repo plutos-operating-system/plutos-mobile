@@ -249,34 +249,40 @@ interface PanelProps {
   children?: React.ReactNode;
   /** Stays in sight below it: the buttons. */
   foot?: React.ReactNode;
+  /** A line above the foot. Without it there is one only while the part that scrolls goes on below. */
+  line?: boolean;
+  /** Room under the last line of the part that scrolls. */
+  gap?: number;
   /** The tallest the scrolling part gets, at the ordinary text size. */
   most?: number;
   /** Keeps the newest line in sight, as steps are added. */
   follow?: boolean;
-  /** Room under the last line when nothing is at the foot. */
-  end?: number;
 }
 
-export function Panel({ head, children, foot, most, follow = false, end = 20 }: PanelProps) {
+export function Panel({ head, children, foot, line = false, gap = foot ? 0 : 20, most, follow = false }: PanelProps) {
   const k = useLook();
   const still = useStill();
   const { fontScale } = useWindowDimensions();
   const body = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [room, setRoom] = useState(0);
   const [need, setNeed] = useState(0);
+  const [under, setUnder] = useState(false);
   const cut = need > room + 1 && room > 0;
   return (
     <View style={[s.panel, { backgroundColor: k.panel }]}>
       <View style={s.clip}>
         {head && <View style={s.head}>{head}</View>}
+        {head && cut && under && <Hair style={s.rule} />}
         {children && (
           <ScrollView
             ref={body}
             style={[s.body, most !== undefined && { maxHeight: most * Math.max(1, fontScale) }]}
-            contentContainerStyle={[s.inner, !head && s.innerTop, !foot && { paddingBottom: end }]}
+            contentContainerStyle={[s.inner, !head && s.innerTop, { paddingBottom: gap }]}
             keyboardShouldPersistTaps="handled"
             alwaysBounceVertical={false}
             overScrollMode="never"
+            onScroll={(e) => setUnder(e.nativeEvent.contentOffset.y > 1)}
+            scrollEventThrottle={32}
             onLayout={(e: LayoutChangeEvent) => setRoom(e.nativeEvent.layout.height)}
             onContentSizeChange={(_w, h) => {
               setNeed(h);
@@ -286,7 +292,7 @@ export function Panel({ head, children, foot, most, follow = false, end = 20 }: 
             {children}
           </ScrollView>
         )}
-        {foot && cut && <Hair />}
+        {foot && (line || cut) && <Hair style={s.rule} />}
         {foot && <View style={s.foot}>{foot}</View>}
       </View>
     </View>
@@ -323,4 +329,5 @@ const s = StyleSheet.create({
   inner: { paddingHorizontal: 20 },
   innerTop: { paddingTop: 20 },
   foot: { paddingHorizontal: 20 },
+  rule: { marginHorizontal: 20 },
 });

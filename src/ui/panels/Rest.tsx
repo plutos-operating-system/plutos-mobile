@@ -16,8 +16,9 @@ interface Props {
 export function Rest({ shot, now, last, onSee, onEarlier }: Props) {
   return (
     <Panel
-      end={2}
-      foot={last && <Row label={`${last.text}. ${last.when}. See what happened earlier`} text={last.text} note={last.when} line onPress={onEarlier} />}
+      line
+      gap={14}
+      foot={last && <Row label={`${last.text}. ${last.when}. See what happened earlier`} text={last.text} note={last.when} onPress={onEarlier} />}
     >
       <View style={s.see}>
         <SeeRow shot={shot} now={now} onPress={onSee} />
@@ -26,4 +27,4 @@ export function Rest({ shot, now, last, onSee, onEarlier }: Props) {
   );
 }
 
-const s = StyleSheet.create({ see: { marginTop: -4, paddingBottom: 14 } });
+const s = StyleSheet.create({ see: { marginTop: -4 } });

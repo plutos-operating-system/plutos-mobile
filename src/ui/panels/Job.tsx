@@ -55,6 +55,9 @@ export function StopButton({ onStop, live, as: As = Words }: { onStop(): Promise
   return <As label={stopping ? "Stopping…" : "Stop"} tone="quiet" disabled={stopping || !live} onPress={stop} />;
 }
 
+/** Five steps are in sight, the newest last. */
+const STEPS = 5 * 36;
+
 interface Props {
   job: Task;
   live: boolean;
@@ -80,22 +83,23 @@ export function Job({ job, live, can, onSee, onStop, rows }: Props) {
           </T>
         )
       }
-      most={190}
+      most={STEPS}
       follow={!waits}
+      line
+      gap={14}
       foot={
-        <>
-          {rows}
-          {screen && (
-            <>
-              <Hair style={!rows && s.hair} />
+        screen || rows ? (
+          <>
+            {rows}
+            {screen && rows && <Hair />}
+            {screen && (
               <Feet>
                 <Words label="See the screen" onPress={onSee} />
                 {can && <StopButton onStop={onStop} live={live} />}
               </Feet>
-            </>
-          )}
-          {!screen && <View style={s.end} />}
-        </>
+            )}
+          </>
+        ) : undefined
       }
     >
       {waits ? (
@@ -116,6 +120,4 @@ const s = StyleSheet.create({
   step: { flexDirection: "row", gap: 13, paddingVertical: 6 },
   dot: { height: 22, justifyContent: "center" },
   waits: { marginTop: 8 },
-  hair: { marginTop: 14 },
-  end: { height: 14 },
 });

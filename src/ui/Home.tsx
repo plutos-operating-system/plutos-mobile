@@ -65,10 +65,10 @@ export function Home({ app, state }: { app: App; state: AppState }) {
 
   const asks = state.questions.length > 0 && <Row label={questions(state)} text={questions(state)} dot={k.coral} onPress={answerFirst} />;
   const others = (jobs: Task[]) =>
-    jobs.length > 0 &&
-    jobs.map((t) => {
+    jobs.length > 0 && // a line between them; the panel has the ones around
+    jobs.map((t, i) => {
       const how = going(t) ? "Still working" : word(t);
-      return <Row key={t.id} label={`${how}: ${t.text}`} text={t.text} note={how} line onPress={() => setPick({ ...NOTHING, job: t.id })} />;
+      return <Row key={t.id} label={`${how}: ${t.text}`} text={t.text} note={how} line={i > 0} onPress={() => setPick({ ...NOTHING, job: t.id })} />;
     });
 
   let id: string = scene.name;

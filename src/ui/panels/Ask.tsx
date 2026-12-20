@@ -31,6 +31,7 @@ export function Ask({ draft, onDraft, onSend, live, taken, row }: Props) {
   const ideas = !draft.text;
   return (
     <Panel
+      line={!!row || ideas}
       foot={
         <View style={[s.foot, !row && !ideas && s.alone]}>
           <TextInput
@@ -75,9 +76,15 @@ export function Ask({ draft, onDraft, onSend, live, taken, row }: Props) {
         <>
           {row}
           {ideas &&
-            IDEAS.map((i) => (
-              <Pressable key={i} accessibilityRole="button" accessibilityLabel={i} onPress={() => onDraft({ ...draft, text: i })} style={({ pressed }) => [s.idea, { borderBottomColor: k.line }, pressed && s.pressed]}>
-                <T>{i}</T>
+            IDEAS.map((idea, i) => (
+              <Pressable
+                key={idea}
+                accessibilityRole="button"
+                accessibilityLabel={idea}
+                onPress={() => onDraft({ ...draft, text: idea })}
+                style={({ pressed }) => [s.idea, (i > 0 || !!row) && [s.lined, { borderTopColor: k.line }], pressed && s.pressed]}
+              >
+                <T>{idea}</T>
               </Pressable>
             ))}
         </>
@@ -89,7 +96,8 @@ export function Ask({ draft, onDraft, onSend, live, taken, row }: Props) {
 const s = StyleSheet.create({
   pressed: { opacity: 0.6 },
   off: { opacity: 0.4 },
-  idea: { minHeight: 50, justifyContent: "center", paddingVertical: 8, borderBottomWidth: 1 },
+  idea: { minHeight: 50, justifyContent: "center", paddingVertical: 8 },
+  lined: { borderTopWidth: 1 },
   foot: { paddingTop: 16, paddingBottom: 12, gap: 10 },
   alone: { paddingTop: 22 },
   // A TextInput sets its own line height; a fixed one cuts letters off on Android.

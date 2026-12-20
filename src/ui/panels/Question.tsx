@@ -23,6 +23,8 @@ const WHERE = { device: "Needs your OK, on this computer", cloud: "Needs your OK
 export function Question({ q, now, live, can, onAnswer, onPairAgain, onOther }: Props) {
   const k = useLook();
   const wait = q.busy !== undefined || !live;
+  // In the place of the blue button: why there is none.
+  const not = !can ? "This phone can only look. Answer on your computer." : q.onComputer ? "You can only say yes to this one at your computer." : null;
   return (
     <Panel
       head={
@@ -36,27 +38,20 @@ export function Question({ q, now, live, can, onAnswer, onPairAgain, onOther }: 
           </T>
         </View>
       }
+      line={not !== null}
+      gap={not === null ? 0 : 18}
       foot={
-        <View style={s.foot}>
+        <View style={[s.foot, not !== null && s.footNot]}>
           {q.error && (
             <View accessible accessibilityRole="alert" style={s.error}>
               <T tone="bad">{q.error}</T>
             </View>
           )}
           {q.pairAgain && <Quiet label="Pair again" onPress={onPairAgain} />}
-          {!can ? (
+          {not && <T style={s.not}>{not}</T>}
+          {can && (
             <>
-              <Hair />
-              <T style={s.look}>This phone can only look. Answer on your computer.</T>
-            </>
-          ) : (
-            <>
-              {q.onComputer ? (
-                <>
-                  <Hair />
-                  <T style={s.look}>You can only say yes to this one at your computer.</T>
-                </>
-              ) : (
+              {!q.onComputer && (
                 <Button label={q.busy === "approve" ? "One moment…" : q.approveLabel} disabled={wait} onPress={() => onAnswer(true)} />
               )}
               <Quiet label={q.busy === "decline" ? "One moment…" : "Not now"} disabled={wait} onPress={() => onAnswer(false)} />
@@ -99,8 +94,9 @@ const s = StyleSheet.create({
   details: { marginTop: 14 },
   detail: { lineHeight: 28 },
   foot: { paddingTop: 22, paddingBottom: 8 },
+  footNot: { paddingTop: 16 },
   error: { paddingBottom: 14 },
-  look: { paddingTop: 16, paddingBottom: 12 },
+  not: { paddingBottom: 12 },
   waiting: { textAlign: "center", paddingBottom: 10 },
   other: { alignItems: "center" },
   line: { alignSelf: "stretch", marginTop: 4 },

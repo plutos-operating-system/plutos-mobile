@@ -221,24 +221,25 @@ describe("the phone app against the real link and relay", () => {
     const phone = await pairPhone("Pixel 10");
     const answers = (id: string) => rig.agentd.phoneRequests().filter((r) => r.request.type === "approve" && r.request.id === id).length;
     const app = await open(phone);
-    const s = () => app.get();
-    await waitFor("the connection to go live", () => s().conn === "live");
+    const job = () => app.get().tasks.at(-1)!;
+    const asked = (a: App, id: string) => a.get().questions.find((q) => q.id === id);
+    await waitFor("the connection to go live", () => app.get().conn === "live");
     await app.sendTask("tidy up", "ask");
-    const first = s().questions[0]!.id;
+    const first = job().question!;
     rig.agentd.locked = true;
     await app.answer(first, true);
-    expect(s().questions).toMatchObject([{ id: first, error: "Your computer is locked. Unlock it first, then answer." }]);
-    expect(s().tasks).toMatchObject([{ status: "waiting" }]);
+    expect(asked(app, first)).toMatchObject({ error: "Your computer is locked. Unlock it first, then answer." });
+    expect(job()).toMatchObject({ status: "waiting" });
     expect(answers(first)).toBe(0);
     rig.agentd.locked = false;
     await app.answer(first, true);
     expect(answers(first)).toBe(1);
-    expect(s().questions).toEqual([]);
-    expect(s().tasks).toMatchObject([{ status: "done" }]);
+    expect(asked(app, first)).toBeUndefined();
+    expect(job()).toMatchObject({ status: "done" });
 
     // The app is closed and opened again: the link has nothing to show it until the computer is unlocked.
     await app.sendTask("tidy up", "ask");
-    const second = s().questions[0]!.id;
+    const second = job().question!;
     app.dispose();
     rig.agentd.locked = true;
     const later = await open(phone);
@@ -246,19 +247,19 @@ describe("the phone app against the real link and relay", () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(later.get().questions).toEqual([]);
     rig.agentd.locked = false;
-    await waitFor("the question, once it is unlocked", () => later.get().questions.some((q) => q.id === second), 20_000);
+    await waitFor("the question, once it is unlocked", () => asked(later, second) !== undefined, 20_000);
     expect(later.get().locked).toBe(false);
     await later.answer(second, true);
     expect(answers(second)).toBe(1);
-    expect(later.get().questions).toEqual([]);
+    expect(asked(later, second)).toBeUndefined();
     later.dispose();
 
     // Why the app looks first: an answer that comes while it is locked is turned down, and the link takes no second one.
     const link = connect(phone);
     await waitFor("a connection without the app", () => link.client.state === "live");
-    const asked = await link.client.request({ type: "ask", text: "tidy up" });
-    if (!asked.ok || asked.res.type !== "needs_approval") throw new Error("no question");
-    const { id } = asked.res.data;
+    const raised = await link.client.request({ type: "ask", text: "tidy up" });
+    if (!raised.ok || raised.res.type !== "needs_approval") throw new Error("no question");
+    const { id } = raised.res.data;
     const yes = await phone.approval.sign(answerMessage(phone.paired.room, id, true), "x");
     if (!yes.ok) throw new Error("the rig key did not sign");
     rig.agentd.locked = true;
@@ -276,7 +277,7 @@ describe("the phone app against the real link and relay", () => {
     const job = () => app.get().tasks[0]!;
     await waitFor("the connection to go live", () => app.get().conn === "live");
     await app.sendTask("open the settings page", "do");
-    await app.answer(app.get().questions[0]!.id, true);
+    await app.answer(job().question!, true);
     await waitFor("its steps", () => job().steps.at(-1)?.n === 2);
     expect(job()).toMatchObject({ status: "working" });
     rig.agentd.restart();

@@ -607,7 +607,8 @@ export class App {
       this.lockTimer = null;
     }
     if (on === this.state.locked) return;
-    this.set({ locked: on });
+    const questions = this.state.questions.map((q) => (q.error === LOCKED ? { ...q, error: undefined } : q));
+    this.set({ locked: on, questions });
     if (!on) this.look();
   }
 
@@ -698,7 +699,8 @@ export class App {
     this.unsure.delete(id);
     if (q?.busy) {
       // This phone is answering it: answer() has the last word, with the computer's own words if they come.
-      this.closed.set(id, how);
+      // Meanwhile, what the computer said counts more than what nobody says.
+      if (this.endOf(id, how) || !this.endOf(id, this.closed.get(id) ?? "")) this.closed.set(id, how);
       return;
     }
     if (q) this.set({ questions: this.state.questions.filter((x) => x.id !== id) });
@@ -723,9 +725,12 @@ export class App {
       else this.endTask(job.id, "lost");
       return;
     }
+    if (job.status === "done") return;
+    // Its link counts ten minutes whatever goes on, so that says nothing about a question someone has answered.
+    if (how === "expired" && job.status !== "waiting" && !lost) return;
     // The computer's own words to this phone stay. An end that was told on less is put right.
-    const told = !going(job) && !lost && (how === "expired" || (job.status === end.status && job.result !== RAN_OUT));
-    if (job.status !== "done" && !told) this.endTask(job.id, end.status, end.result);
+    if (job.status === end.status && job.result !== RAN_OUT) return;
+    this.endTask(job.id, end.status, end.result);
   }
 
   /** What becomes of a change when its question closes this way. Null: nobody says. */

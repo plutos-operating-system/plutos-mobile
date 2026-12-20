@@ -2,6 +2,7 @@
 // pair with a real pikko-linkd through a real plutos-relay (tag v0.1.0), then
 // send an allowed request and see it reach (a pretend) agentd, send a
 // forbidden one and see it refused, answer a question, and get removed.
+import { toBase64 } from "../../src/link/bytes";
 import { randomSecret, rawStaticKey } from "../../src/noise/noise";
 import { WebSocket as NodeWS } from "./node-ws";
 import { LinkClient, type ConnState } from "../../src/link/client";
@@ -9,8 +10,13 @@ import { pair } from "../../src/link/pairing";
 import { parseQr } from "../../src/link/qrlink";
 import type { Ev, Hello } from "../../src/link/protocol";
 import { answerMessage } from "../../src/native/approvalKey";
+import { App } from "../../src/state/app";
 import { Rig, waitFor } from "./rig";
 import { SoftApprovalKey } from "./softkey";
+
+// What the store needs from the phone itself. Nothing here uses it.
+jest.mock("react-native-keychain", () => ({}));
+jest.mock("react-native-device-info", () => ({ getDeviceName: async () => "Pixel" }));
 
 let rig: Rig;
 beforeAll(async () => {
@@ -23,7 +29,8 @@ afterAll(async () => {
 async function pairPhone(name: string) {
   const qr = parseQr(`https://phone.invalid/#${await rig.qrFragment()}`, { allowLocalWs: true });
   if (!qr.ok) throw new Error("the QR link did not parse");
-  const key = rawStaticKey(randomSecret());
+  const secret = randomSecret();
+  const key = rawStaticKey(secret);
   const approval = new SoftApprovalKey();
   let phoneCode = "";
   const done = pair(qr.link, name, key, await approval.create(), { onCode: (c) => (phoneCode = c) }, { WS: NodeWS });
@@ -40,7 +47,34 @@ async function pairPhone(name: string) {
   expect((await rig.control({ cmd: "phones" })).phones).toHaveLength(0);
   expect(await rig.allow(phoneCode)).toBe(true);
   const paired = await done;
-  return { qr: qr.link, key, paired, approval };
+  return { qr: qr.link, key, paired, approval, secret, name };
+}
+
+/** The app itself, without its screens, as a phone that was paired before. */
+async function open(p: Awaited<ReturnType<typeof pairPhone>>) {
+  const app = new App({
+    load: async () => ({
+      version: 2,
+      linkKey: toBase64(p.secret),
+      approvalKey: "",
+      computerKey: toBase64(p.qr.computerKey),
+      room: p.paired.room,
+      relay: p.qr.relay,
+      computerName: p.paired.name,
+      level: p.paired.level,
+      pairedAt: Date.now(),
+      phoneName: p.name,
+    }),
+    save: async () => {},
+    forget: async () => {},
+    WS: NodeWS,
+    now: () => Date.now(),
+    deviceName: async () => p.name,
+    approvalKey: p.approval,
+    clientTimings: { backoff: [200] },
+  });
+  await app.init();
+  return app;
 }
 
 function connect(p: Awaited<ReturnType<typeof pairPhone>>, over: Partial<ConstructorParameters<typeof LinkClient>[0]> = {}) {
@@ -180,6 +214,76 @@ describe("the phone app against the real link and relay", () => {
     c.client.stop();
     const id = (await rig.control({ cmd: "phones" })).phones.find((p: { name: string }) => p.name === "Pixel 9").id as string;
     expect(await rig.remove(id)).toBe(true);
+  });
+
+  // What the app says about a job rests on how the real link behaves here.
+  it("a locked computer takes no answer and keeps its questions, and the app loses neither", async () => {
+    const phone = await pairPhone("Pixel 10");
+    const answers = (id: string) => rig.agentd.phoneRequests().filter((r) => r.request.type === "approve" && r.request.id === id).length;
+    const app = await open(phone);
+    const s = () => app.get();
+    await waitFor("the connection to go live", () => s().conn === "live");
+    await app.sendTask("tidy up", "ask");
+    const first = s().questions[0]!.id;
+    rig.agentd.locked = true;
+    await app.answer(first, true);
+    expect(s().questions).toMatchObject([{ id: first, error: "Your computer is locked. Unlock it first, then answer." }]);
+    expect(s().tasks).toMatchObject([{ status: "waiting" }]);
+    expect(answers(first)).toBe(0);
+    rig.agentd.locked = false;
+    await app.answer(first, true);
+    expect(answers(first)).toBe(1);
+    expect(s().questions).toEqual([]);
+    expect(s().tasks).toMatchObject([{ status: "done" }]);
+
+    // The app is closed and opened again: the link has nothing to show it until the computer is unlocked.
+    await app.sendTask("tidy up", "ask");
+    const second = s().questions[0]!.id;
+    app.dispose();
+    rig.agentd.locked = true;
+    const later = await open(phone);
+    await waitFor("the news that it is locked", () => later.get().locked);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(later.get().questions).toEqual([]);
+    rig.agentd.locked = false;
+    await waitFor("the question, once it is unlocked", () => later.get().questions.some((q) => q.id === second), 20_000);
+    expect(later.get().locked).toBe(false);
+    await later.answer(second, true);
+    expect(answers(second)).toBe(1);
+    expect(later.get().questions).toEqual([]);
+    later.dispose();
+
+    // Why the app looks first: an answer that comes while it is locked is turned down, and the link takes no second one.
+    const link = connect(phone);
+    await waitFor("a connection without the app", () => link.client.state === "live");
+    const asked = await link.client.request({ type: "ask", text: "tidy up" });
+    if (!asked.ok || asked.res.type !== "needs_approval") throw new Error("no question");
+    const { id } = asked.res.data;
+    const yes = await phone.approval.sign(answerMessage(phone.paired.room, id, true), "x");
+    if (!yes.ok) throw new Error("the rig key did not sign");
+    rig.agentd.locked = true;
+    const early = await link.client.request({ type: "approve", id, sig: yes.sig });
+    expect(early.ok && early.res).toMatchObject({ type: "refused", data: { message: "I can do that after you unlock." } });
+    rig.agentd.locked = false;
+    expect(await link.client.request({ type: "approve", id, sig: yes.sig })).toEqual({ ok: false, why: "That question was already answered." });
+    link.client.stop();
+    expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);
+  });
+
+  it("when Plutos starts again, the app learns that its job is gone", async () => {
+    const phone = await pairPhone("Pixel 11");
+    const app = await open(phone);
+    const job = () => app.get().tasks[0]!;
+    await waitFor("the connection to go live", () => app.get().conn === "live");
+    await app.sendTask("open the settings page", "do");
+    await app.answer(app.get().questions[0]!.id, true);
+    await waitFor("its steps", () => job().steps.at(-1)?.n === 2);
+    expect(job()).toMatchObject({ status: "working" });
+    rig.agentd.restart();
+    // The link asks Plutos anew after two seconds, and the app gives the news three more.
+    await waitFor("the end of the job", () => job().status === "lost");
+    app.dispose();
+    expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);
   });
 
   it("refuses a pairing with the wrong secret and never stores the phone", async () => {

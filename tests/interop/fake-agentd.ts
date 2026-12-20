@@ -12,6 +12,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class FakeAgentd {
   readonly seen: Json[] = [];
   readonly questions: Json[] = [];
+  /** The computer is locked: agentd then says how it is and turns everything else down. */
+  locked = false;
   /** A job is on the screen. */
   private running = false;
   private server: Server;
@@ -53,8 +55,16 @@ export class FakeAgentd {
     return pending;
   }
 
+  /** agentd stops and is there again: nothing that was open or running is left, and whoever listened has to ask anew. */
+  restart() {
+    this.running = false;
+    this.questions.length = 0;
+    for (const s of this.subscribers) s.destroy();
+  }
+
+  /** A job on the screen uses the cloud from start to end, and agentd says so. */
   private status(): Json {
-    return { type: "status", data: { protocol: 5, version: "interop", device_only: true, cloud_configured: false, safe_mode: null, locked: false } };
+    return { type: "status", data: { protocol: 5, version: "interop", device_only: true, cloud_configured: false, safe_mode: null, locked: this.locked, ...(this.running && { cloud_in_use: true }) } };
   }
 
   /** Each step is told twice, as agentd tells it. */
@@ -90,6 +100,7 @@ export class FakeAgentd {
       return;
     }
     const inner: Json = req.type === "on_behalf" ? req.request : req;
+    if (this.locked && inner.type !== "status") return this.reply(s, { type: "refused", data: { message: "I can do that after you unlock." } });
     switch (inner.type) {
       case "status":
         return this.reply(s, this.status());

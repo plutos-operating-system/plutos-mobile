@@ -7,9 +7,10 @@ import { rawStaticKey } from "../../src/noise/noise";
 function live() {
   const connect = jest.spyOn(LinkClient.prototype as unknown as { connect(): Promise<void> }, "connect").mockImplementation(async () => {});
   const states: ConnState[] = [];
+  const statuses: object[] = [];
   const c = new LinkClient(
     { relay: "wss://relay.example", room: "00".repeat(16), computerKey: new Uint8Array(32), key: rawStaticKey(new Uint8Array(32).fill(1)) },
-    { onState: (s) => states.push(s), onHello() {}, onEvent() {} },
+    { onState: (s) => states.push(s), onHello() {}, onEvent() {}, onStatus: (s) => statuses.push(s) },
   );
   const sent: { id: number; req: { type: string } }[] = [];
   let reply: Incoming | null = null;
@@ -26,7 +27,11 @@ function live() {
     reply = { kind: "res", id, res: { type: "status", data: { protocol: 1 } } } as Incoming;
     inner.onBytes(chan, new Uint8Array(1));
   };
-  return { c, chan, sent, states, connect, answer };
+  const receive = (m: Incoming) => {
+    reply = m;
+    inner.onBytes(chan, new Uint8Array(1));
+  };
+  return { c, chan, sent, states, statuses, connect, answer, receive };
 }
 
 beforeEach(() => jest.useFakeTimers());
@@ -82,5 +87,33 @@ describe("coming back after a while away", () => {
     c.stop();
     await jest.advanceTimersByTimeAsync(6_000);
     expect(connect).not.toHaveBeenCalled();
+  });
+});
+
+describe("what a phone hears right after it connects", () => {
+  it("subscribes, and passes on what the computer then says about itself", async () => {
+    const { sent, statuses, receive } = live();
+    receive({ kind: "hello", hello: { protocol: 2, name: "PC", level: "view_and_approve" } });
+    expect(sent).toEqual([{ id: 1, req: { type: "subscribe" } }]);
+    receive({ kind: "res", id: 1, res: { type: "status", data: { protocol: 6, screen_session: true } } });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(statuses).toEqual([{ protocol: 6, screen_session: true }]);
+  });
+});
+
+describe("an answer that doesn't come", () => {
+  it("is lost when the request was sent: the computer may still have done it", async () => {
+    const { c } = live();
+    const cut = c.request({ type: "ask", text: "x" });
+    (c as unknown as { drop(why: string): void }).drop("The connection dropped.");
+    expect(await cut).toEqual({ ok: false, why: "The connection dropped.", lost: true });
+    const slow = live().c.request({ type: "ask", text: "x" }, 1000);
+    await jest.advanceTimersByTimeAsync(1001);
+    expect(await slow).toEqual({ ok: false, why: "Your computer didn't answer in time.", lost: true });
+  });
+  it("isn't when it was never sent", async () => {
+    const { c } = live();
+    (c as unknown as { chan: unknown }).chan = null;
+    expect(await c.request({ type: "ask", text: "x" })).toEqual({ ok: false, why: "Not connected to your computer." });
   });
 });

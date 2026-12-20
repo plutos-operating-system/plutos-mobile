@@ -1,8 +1,9 @@
 import React from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { Panel } from "../Hill";
+import { Panel, useTight } from "../Hill";
 import { Round, T, Toggle } from "../parts";
 import { type, useLook } from "../theme";
+import { useLarge } from "../useApp";
 
 const IDEAS = ["Put my bills in one folder", "Tidy my Downloads folder", "Add up my holiday budget"];
 
@@ -28,12 +29,16 @@ export function Ask({ draft, onDraft, onSend, live, taken, row }: Props) {
   const k = useLook();
   const ready = live && !!draft.text.trim();
   const send = () => ready && onSend();
-  const ideas = !draft.text;
+  const large = useLarge();
+  const tight = useTight();
+  const ideas = !draft.text && !tight;
+  const above = !tight && row;
+  const alone = !above && !ideas;
   return (
     <Panel
-      line={!!row || ideas}
+      line={!alone}
       foot={
-        <View style={[s.foot, !row && !ideas && s.alone]}>
+        <View style={[s.foot, alone && s.alone, tight && s.tight]}>
           <TextInput
             style={[type.answer, s.field, { color: k.ink }]}
             value={draft.text}
@@ -43,6 +48,9 @@ export function Ask({ draft, onDraft, onSend, live, taken, row }: Props) {
             selectionColor={k.main}
             cursorColor={k.main}
             autoFocus
+            // On its side Android covers the app with a typing page of its own,
+            // without the switch. Only large text needs it.
+            disableFullscreenUI={!large}
             multiline
             maxLength={4000}
             accessibilityLabel="Ask Plutos"
@@ -72,9 +80,9 @@ export function Ask({ draft, onDraft, onSend, live, taken, row }: Props) {
         </View>
       }
     >
-      {(row || ideas) && (
+      {!alone && (
         <>
-          {row}
+          {above}
           {ideas &&
             IDEAS.map((idea, i) => (
               <Pressable
@@ -82,7 +90,7 @@ export function Ask({ draft, onDraft, onSend, live, taken, row }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={idea}
                 onPress={() => onDraft({ ...draft, text: idea })}
-                style={({ pressed }) => [s.idea, (i > 0 || !!row) && [s.lined, { borderTopColor: k.line }], pressed && s.pressed]}
+                style={({ pressed }) => [s.idea, (i > 0 || !!above) && [s.lined, { borderTopColor: k.line }], pressed && s.pressed]}
               >
                 <T>{idea}</T>
               </Pressable>
@@ -98,9 +106,10 @@ const s = StyleSheet.create({
   off: { opacity: 0.4 },
   idea: { minHeight: 50, justifyContent: "center", paddingVertical: 8 },
   lined: { borderTopWidth: 1 },
-  foot: { paddingTop: 16, paddingBottom: 12, gap: 10 },
+  foot: { flexShrink: 1, paddingTop: 16, paddingBottom: 12, gap: 10 },
   alone: { paddingTop: 22 },
+  tight: { paddingTop: 12, paddingBottom: 8, gap: 6 },
   // A TextInput sets its own line height; a fixed one cuts letters off on Android.
-  field: { minHeight: 30, maxHeight: 132, padding: 0, lineHeight: undefined, textAlignVertical: "top" },
+  field: { flexShrink: 1, minHeight: 30, maxHeight: 132, padding: 0, lineHeight: undefined, textAlignVertical: "top" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, marginRight: -8 },
 });

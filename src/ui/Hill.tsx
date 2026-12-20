@@ -28,6 +28,12 @@ const PICTURES = {
 /** A phone on its side has no room under the sky: the panel goes beside it. */
 export const sideways = (width: number, height: number) => width > height && height < 500;
 
+/** On its side with the keyboard open, there is only room for what is being typed and its buttons. */
+export function useTight(): boolean {
+  const { width, height } = useWindowDimensions();
+  return useKeyboard() && sideways(width, height);
+}
+
 /** The picture grows as it rises: from its top edge, by 1 / (0.853 of its height) for each point. */
 const GROW = 0.853;
 
@@ -314,7 +320,7 @@ export function Panel({ head, children, foot, line = false, gap = foot ? 0 : 20,
           </ScrollView>
         )}
         {foot && (line || cut) && <Hair style={s.rule} />}
-        {foot && <View style={s.foot}>{foot}</View>}
+        {foot && <View style={[s.foot, !children && s.shrink]}>{foot}</View>}
       </View>
     </View>
   );

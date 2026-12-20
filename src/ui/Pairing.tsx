@@ -3,26 +3,30 @@
 import React from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import type { App, AppState } from "../state/app";
-import { Panel, Place, Sky } from "./Hill";
+import { Panel, Place, Sky, useTight } from "./Hill";
 import { Button, Mark, Quiet, T } from "./parts";
 import { font, type, useLook } from "./theme";
-import { useBack } from "./useApp";
+import { useBack, useLarge } from "./useApp";
 
 type Props = { app: App; state: AppState };
 
 export function Invite({ app, state }: Props) {
   const k = useLook();
   const replaces = state.boot.name === "invite" ? state.boot.replaces : undefined;
+  const large = useLarge();
+  const tight = useTight();
   const no = () => app.dismissPairFailure();
   useBack(no);
   return (
     <Place id="invite" sky={<Sky name={replaces ? `Paired with ${replaces}` : "Not paired yet"} title="Pair with this computer?" />}>
       <Panel
         foot={
-          <View style={s.foot}>
-            <Button label="Pair this phone" disabled={!state.phoneName.trim()} onPress={() => app.startPairing()} />
-            <Quiet label="Not now" onPress={no} />
-          </View>
+          !tight && (
+            <View style={s.foot}>
+              <Button label="Pair this phone" disabled={!state.phoneName.trim()} onPress={() => app.startPairing()} />
+              <Quiet label="Not now" onPress={no} />
+            </View>
+          )
         }
       >
         {replaces && <T style={s.note}>This phone is paired with {replaces}. Pairing again replaces it.</T>}
@@ -37,6 +41,7 @@ export function Invite({ app, state }: Props) {
           autoCorrect={false}
           autoComplete="off"
           returnKeyType="done"
+          disableFullscreenUI={!large}
           accessibilityLabel="This phone's name"
           accessibilityLabelledBy="phone-name"
           selectionColor={k.main}

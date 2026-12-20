@@ -25,10 +25,11 @@ beforeAll(async () => {
 afterAll(async () => {
   await rig?.stop();
 });
-/** What a test opened. One that fails leaves it open, and then this program would never end. */
+/** What a test opened. Left open, it would keep this program from ending, and a phone left paired would fail the next test. */
 const opened: { dispose(): void }[] = [];
-afterEach(() => {
+afterEach(async () => {
   for (const o of opened.splice(0)) o.dispose();
+  for (const p of (await rig.control({ cmd: "phones" })).phones) await rig.remove(p.id);
 });
 
 async function pairPhone(name: string) {
@@ -273,8 +274,6 @@ describe("the phone app against the real link and relay", () => {
     expect(early.ok && early.res).toMatchObject({ type: "refused", data: { message: "I can do that after you unlock." } });
     rig.agentd.locked = false;
     expect(await link.client.request({ type: "approve", id, sig: yes.sig })).toEqual({ ok: false, why: "That question was already answered." });
-    link.client.stop();
-    expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);
   });
 
   it("when Plutos starts again, the app learns that its job is gone", async () => {
@@ -289,8 +288,6 @@ describe("the phone app against the real link and relay", () => {
     rig.agentd.restart();
     // The link asks Plutos anew after two seconds, and the app gives the news three more.
     await waitFor("the end of the job", () => job().status === "lost");
-    app.dispose();
-    expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);
   });
 
   // At a shutdown the link tells its phones what it also tells one that is removed. When the computer falls asleep,
@@ -309,7 +306,6 @@ describe("the phone app against the real link and relay", () => {
       await rig.startLink();
     }
     await waitFor("the connection to be back", () => app.get().conn === "live", 30_000);
-    expect(await rig.remove((await rig.control({ cmd: "phones" })).phones[0].id)).toBe(true);
   });
 
   it("refuses a pairing with the wrong secret and never stores the phone", async () => {

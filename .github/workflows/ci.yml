@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '^24.24.0'
           cache: npm
       - run: npm ci
       - run: npm run typecheck
@@ -59,7 +59,7 @@ jobs:
           java-version: 17
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '^24.24.0'
           cache: npm
       - run: npm ci
       # The QR reader's own tests (modules/qr-scanner), then the app.
@@ -100,7 +100,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '^24.24.0'
           cache: npm
       - run: npm ci
       - run: pod install
@@ -132,7 +132,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.93.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '^24.24.0'
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
@@ -162,7 +162,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.93.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '^24.24.0'
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
@@ -195,7 +195,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.93.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '^24.24.0'
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
